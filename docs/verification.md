@@ -1,5 +1,16 @@
 # 验证记录
 
+## 0.3.11 · 改片工具
+
+新增 5 个工具：`100x_rebuild_intake`、`100x_rebuild_products`、`100x_rebuild_quote`、`100x_rebuild_submit`、`100x_rebuild_status`。`tools.json` 照服务端（100x-SPEED 6470d21）tools/list 导出。
+
+2026-11-30 在 Mac 上用本分支的 `scripts/bridge.mjs`、正式站 `https://100xspeed.app/api/mcp` 实际跑过：
+
+- Claude Code CLI 2.1.332（`claude -p --mcp-config`）：没开改片的企业成员调 `100x_rebuild_products`，返回 `100X_REBUILD_NOT_ENABLED`「本账户还没有开通改片，请联系企业管理员开通。」；开了改片的企业成员调 `100x_get_balance`、`100x_rebuild_products`，返回余额和两个产品；`100x_rebuild_intake` 交一条 Facebook 广告库链接，返回 `downloading`；`100x_rebuild_quote` 报 1 段 65 积分。
+- Codex CLI 0.171.0（`codex exec`，`mcp_servers` 指向同一个桥接）：`100x_rebuild_status` 看到解析排队，约 3 分钟后解析完成，列出各段；`100x_rebuild_quote` 报价和 Claude Code 一致（65 积分）。
+- 回包里只有白名单字段，全文扫过没有提示词、模型名、厂商名、成本、路径。
+- 未验证：`100x_rebuild_submit`（会花钱，没调）；Claude 桌面端和 Antigravity 里的改片调用。
+
 ## 0.3.10 · Antigravity 插件
 
 新增：`plugins/100x/mcp_config.json`。Antigravity 2.35 的 `agy plugin install` 能装 GitHub 子目录，但只从 `mcp_config.json` 读 MCP；`mcp.json` 要等它的 `enable-agent-plugins-spec` 开关打开才读。新文件用 Antigravity 展开的 `${PLUGIN_ROOT}` 指向同一个 `scripts/bridge.mjs`，并设 `HUNDREDX_HOST=Antigravity` 定设备名。扩展包不带它。

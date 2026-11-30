@@ -15,6 +15,8 @@ description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigrav
 
 本地文件上传：读取 [素材操作说明](references/files.md)，使用包内脚本。不要把完整 base64 塞进对话。
 
+用户要把一条现有广告换成自己的产品（改片）时：先用 `100x_rebuild_intake` 交视频链接或上传的视频，拿到 `video_id` 后按 `poll_after_ms` 调 `100x_rebuild_status`，直到解析完成；用 `100x_rebuild_products` 选产品，`ready` 为 false 的产品先让用户在 `page_url` 的改片页里标好产品图；`100x_rebuild_quote` 报价后，把积分告诉用户，用户同意了再用 `100x_rebuild_submit` 提交，`max_credits` 填用户同意的上限，重试复用原 `idempotency_key`。看片、挑版本、提修改意见都在改片页里做：把 `page_url` 或每段的 `review_url` 给用户，不在对话里代替用户审片。成片好了，`100x_rebuild_status` 会返回 1 小时内有效的 `download_url`。改片只对开通了改片的企业账户开放；返回 `100X_REBUILD_NOT_ENABLED` 时照原文告诉用户，不重试。
+
 一次要出多条（多张图、多段视频、几组提示词裂变）时，用 `100x_submit_batch` 整批提交，不要循环调用单条生成：items 每条和 `100x_quote` 的参数相同，服务端逐条报价后整批提交；`max_credits` 填整批合计上限。这一批会出现在用户 100x 网页的任务区，把返回的 `tasks_url` 给用户打开查看进度和结果；需要在对话里汇报时用每条的 `task_id` 调 `100x_get_task`。重试同一批复用原 `idempotency_key`。
 
 不在 100x 生成、而在本机或别的服务执行的生产任务，用户要在 100x 看到进度时，用 `100x_report_production` 回传状态和日志；结果只能是本连接上传的 `100x_asset_*`，不回传凭据和上游原文。
