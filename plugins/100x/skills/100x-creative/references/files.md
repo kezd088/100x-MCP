@@ -15,7 +15,7 @@ node scripts/media.mjs upload "C:/media/clip.mp4" 5.2
 ```
 
 脚本只输出 100x 素材编号。用该编号作为报价工具的 `references`。
-单份素材最大 20 MB。视频/音频时长必须取自实际文件，不能虚构。
+单份素材最大 20 MB；更大的音视频调 `100x_upload_url` 拿直传链接，在终端执行它返回的 `command` 上传，回包里的 `asset_id` 用法相同。视频/音频时长必须取自实际文件，不能虚构。
 
 下载任务返回的 100x 链接：
 
