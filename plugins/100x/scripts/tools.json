@@ -1,7 +1,7 @@
 [
   {
     "name": "100x_list_models",
-    "description": "列出 100x 图片与视频型号、可用方式和规格。带 lines 的型号可选线路，default 为默认线路；带 billing 的线路按 lines 顺序回落，billing 为 pool 或 paid（付费线路）。价格请使用报价工具。",
+    "description": "列出 100x 图片与视频型号、可用方式和规格。带 lines 的型号可选线路，default 为默认线路；带 billing 的线路按 lines 顺序回落，billing 为 pool、paid（付费线路）或 own_key（租户自带 key 的线路，不扣 100x 积分）。价格请使用报价工具。",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -17,7 +17,7 @@
   },
   {
     "name": "100x_quote",
-    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路，返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。返回报价编号，有效 15 分钟。",
+    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。返回报价编号，有效 15 分钟。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -82,7 +82,8 @@
             "standard",
             "pool",
             "economy",
-            "alternate"
+            "alternate",
+            "tenant"
           ]
         }
       },
@@ -392,7 +393,8 @@
                   "standard",
                   "pool",
                   "economy",
-                  "alternate"
+                  "alternate",
+                  "tenant"
                 ]
               }
             },
