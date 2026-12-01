@@ -1,6 +1,6 @@
 # 100xMCP project instructions
 
-Purpose: the registered 100x MCP plugin and bridge project. Read `README.md` and the relevant plugin or test files before changing behavior. Existing checks are `node --test tests/*.test.mjs` and `node --check plugins/100x/scripts/bridge.mjs`; choose checks relevant to the change. Preserve provider configuration and credentials. A test does not authorize paid media generation, publishing, or external messages.
+Purpose: the registered 100x MCP plugin and bridge project. Read `README.md` and the relevant plugin or test files before changing behavior. Run only the test files that cover the change, named one by one: `node --test tests/client.test.mjs` for the bridge and `connection.mjs`, `tests/device-auth.test.mjs` for `device-auth.mjs`, `tests/macos.test.mjs` for macOS credential storage, `tests/install-sh.test.mjs` for `install.sh`; add `node --check plugins/100x/scripts/bridge.mjs` when the bridge changed. Run every test file (`KEOS_FULL_SUITE=1 node --test tests/*.test.mjs`) only when the owner says 「跑全量」. Preserve provider configuration and credentials. A test does not authorize paid media generation, publishing, or external messages.
 
 
 ## Adopted agent contract
