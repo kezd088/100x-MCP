@@ -468,7 +468,7 @@
   },
   {
     "name": "100x_transcribe",
-    "description": "听写：把音频或视频里的口播、对白或歌词转成文字，返回逐句、逐词的文字和起止秒数。先报价，报价超过 max_credits 不提交；按音频时长扣积分。立即返回 task_id，用 100x_get_task 按 poll_after_ms 查询，完成后 result 里是 text 和 segments（每句的 start_seconds、end_seconds、text、words）。时间是自动识别的，未经人工校对。",
+    "description": "听写：把音频或视频里的口播、对白或歌词转成文字，返回逐句、逐词的文字和起止秒数。先报价，报价超过 max_credits 不提交；按音频时长扣积分。立即返回 task_id，用 100x_get_task 按 poll_after_ms 查询，完成后 result 里是 text 和 segments（每句的 start_seconds、end_seconds、text、words）。时间是自动识别的，未经人工校对。失败时用同一个 idempotency_key 再提交会接着做，已扣过的部分不再扣。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -511,7 +511,7 @@
   },
   {
     "name": "100x_watch_video",
-    "description": "看片：让模型带着声音看完整条视频，再回答 prompt（镜头拆解、找产品段、写反推等）；填 response_schema 时按它返回 JSON。先报价，报价是上限，超过 max_credits 不提交；按实际用量扣积分，多预扣的退回。立即返回 task_id，用 100x_get_task 按 poll_after_ms 查询，完成后 result.answer 是回答。",
+    "description": "看片：让模型带着声音看完整条视频，再回答 prompt（镜头拆解、找产品段、写反推等）；填 response_schema 时按它返回 JSON。先报价，报价是上限，超过 max_credits 不提交；按实际用量扣积分，多预扣的退回。立即返回 task_id，用 100x_get_task 按 poll_after_ms 查询，完成后 result.answer 是回答。失败时用同一个 idempotency_key 再提交会接着做，已扣过的部分不再扣。",
     "inputSchema": {
       "type": "object",
       "properties": {
