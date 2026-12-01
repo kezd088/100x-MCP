@@ -170,7 +170,7 @@
   },
   {
     "name": "100x_get_task",
-    "description": "查询本人任务状态、实际积分与 100x 下载链接。按 poll_after_ms 间隔查询；完成后停止轮询。",
+    "description": "查询本人任务状态、实际积分与 100x 下载链接；也查听写、看片任务的结果。按 poll_after_ms 间隔查询；完成后停止轮询。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -210,7 +210,7 @@
   },
   {
     "name": "100x_upload_asset",
-    "description": "上传参考图片、音频或视频，返回用于报价的 100x 素材编号。最大 20 MB；本地文件建议用随包 CLI 上传，避免把大量 base64 放入对话。",
+    "description": "上传参考图片、音频或视频，返回用于报价的 100x 素材编号。最大 20 MB；更大的文件用 100x_upload_url 直传。本地文件建议用随包 CLI 上传，避免把大量 base64 放入对话。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -418,6 +418,142 @@
       "required": [
         "items",
         "idempotency_key"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "100x_upload_url",
+    "description": "申请一个直传链接，用来上传超过 20 MB 的本地音视频（最大见 max_bytes）。拿到后在终端执行返回的 command（PUT 文件原始字节，content-type 与 mime_type 一致），回包里的 asset_id 可用于报价、听写、看片和改片。链接 1 小时内有效、只能用一次。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mime_type": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "video/mp4",
+            "audio/mpeg",
+            "audio/wav"
+          ]
+        },
+        "duration_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1200,
+          "description": "音视频的实际秒数，用作生成参考时填写。"
+        }
+      },
+      "required": [
+        "mime_type"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "100x_transcribe",
+    "description": "听写：把音频或视频里的口播、对白或歌词转成文字，返回逐句、逐词的文字和起止秒数。先报价，报价超过 max_credits 不提交；按音频时长扣积分。立即返回 task_id，用 100x_get_task 按 poll_after_ms 查询，完成后 result 里是 text 和 segments（每句的 start_seconds、end_seconds、text、words）。时间是自动识别的，未经人工校对。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "pattern": "^100x_[a-z]+_[a-f0-9]{32}$",
+          "description": "100x_upload_asset 或 100x_upload_url 上传的音频或视频素材编号，最长 20 分钟。"
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$",
+          "description": "音频语言代码，如 zh、en、es、ja、ko；不填自动识别。知道语言时填上更准。"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{8,120}$",
+          "description": "同一次提交重试时复用，不会重复扣积分。"
+        },
+        "max_credits": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "description": "这次最多花的积分。报价超出即不提交；按实际用量扣，多预扣的退回。"
+        }
+      },
+      "required": [
+        "asset_id",
+        "idempotency_key",
+        "max_credits"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "100x_watch_video",
+    "description": "看片：让模型带着声音看完整条视频，再回答 prompt（镜头拆解、找产品段、写反推等）；填 response_schema 时按它返回 JSON。先报价，报价是上限，超过 max_credits 不提交；按实际用量扣积分，多预扣的退回。立即返回 task_id，用 100x_get_task 按 poll_after_ms 查询，完成后 result.answer 是回答。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "pattern": "^100x_[a-z]+_[a-f0-9]{32}$",
+          "description": "100x_upload_asset 或 100x_upload_url 上传的视频素材编号（带声音更好），最长 20 分钟。"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000,
+          "description": "要模型看完整条片后回答的问题或任务，例如镜头拆解、找出产品出现的段落、写反推。"
+        },
+        "response_schema": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "要求返回 JSON 时填 JSON Schema（type、properties、required、items、enum、description）；回答会是符合它的对象。不填返回文字。"
+        },
+        "frames_per_second": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "每秒看几帧，默认 1。镜头切得快、要逐镜拆解时填 4–10，报价随之变高。"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{8,120}$",
+          "description": "同一次提交重试时复用，不会重复扣积分。"
+        },
+        "max_credits": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "description": "这次最多花的积分。报价超出即不提交；按实际用量扣，多预扣的退回。"
+        }
+      },
+      "required": [
+        "asset_id",
+        "prompt",
+        "idempotency_key",
+        "max_credits"
       ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
