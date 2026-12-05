@@ -58,7 +58,8 @@ test('fresh stdio starts without credentials and exposes actionable connection s
     const skill = await readFile(resolve(plugin, 'skills/100x-creative/SKILL.md'), 'utf8');
     assert.ok(init.result.instructions.includes('100x_connection_status') && skill.includes(init.result.instructions), 'hosts without skills, like Claude Desktop, get the skill body as server instructions');
     const listed = (await call('tools/list')).result.tools;
-    assert.equal(listed.length, 19);
+    assert.equal(listed.length, 20);
+    assert.ok(listed.some(tool => tool.name === '100x_generate_music'), 'offline, the bundled list already has music');
     assert.ok(!listed.some(tool => tool.name === '100x_push_storyboard'), 'the retired storyboard push tool is gone');
     assert.ok(listed.some(tool => tool.name === '100x_report_production'), 'the production report tool is exposed');
     assert.ok(listed.some(tool => tool.name === '100x_submit_batch'), 'the batch submit tool is exposed');
@@ -223,6 +224,40 @@ test('stdio bridge reports the host app to 100x on every forwarded tool call', a
     assert.deepEqual(seen[0].params._meta, { 'io.modelcontextprotocol/clientInfo': { name: 'claude-code', version: '2.1.328' } });
     assert.deepEqual(seen[0].params.arguments, {});
   } finally { child.kill(); server.close(); }
+});
+
+test('connected, the tool list comes from 100x, so a tool the bundled list lacks still works; offline it falls back to the bundled list', async () => {
+  const seen = [];
+  const future = { name: '100x_future_tool', description: 'served only', inputSchema: { type: 'object', properties: {} } };
+  let up = true;
+  const { server, url } = await start(async (req, res) => {
+    let text = ''; for await (const c of req) text += c;
+    const body = JSON.parse(text); seen.push(body);
+    if (!up) { res.writeHead(503); return res.end(); }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    const result = body.method === 'tools/list' ? { tools: [future, { name: '100x_connect', description: 'server must not shadow the local one' }, { name: 'not_ours' }] } : { content: [{ type: 'text', text: 'ok' }] };
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+  });
+  const child = spawn(process.execPath, [resolve(plugin, 'scripts/bridge.mjs')], { cwd: folder, env: { ...process.env, HUNDREDX_URL: url, HUNDREDX_TOKEN: token }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const pending = new Map();
+  createInterface({ input: child.stdout }).on('line', line => { const m = JSON.parse(line); pending.get(m.id)?.(m); });
+  const call = (id, method, params) => new Promise((res, rej) => {
+    const timer = setTimeout(() => rej(new Error('stdio timeout')), 15000);
+    pending.set(id, r => { clearTimeout(timer); res(r); });
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+  try {
+    const init = await call(1, 'initialize', { protocolVersion: '2025-06-18' });
+    assert.equal(init.result.capabilities.tools.listChanged, true);
+    const listed = (await call(2, 'tools/list', {})).result.tools.map(tool => tool.name);
+    assert.deepEqual(listed, ['100x_connect', '100x_connection_status', '100x_future_tool']);
+    assert.equal((await call(3, 'tools/call', { name: '100x_future_tool', arguments: { a: 1 } })).result.content[0].text, 'ok');
+    assert.deepEqual(seen.at(-1).params.arguments, { a: 1 });
+    assert.equal((await call(4, 'tools/call', { name: 'not_ours', arguments: {} })).error.code, -32602);
+    up = false;
+    const offline = (await call(5, 'tools/list', {})).result.tools.map(tool => tool.name);
+    assert.ok(offline.includes('100x_generate_music') && !offline.includes('100x_future_tool'));
+  } finally { child.kill(); server.closeAllConnections(); server.close(); }
 });
 
 test('Codex, Claude Code, Claude Desktop and Antigravity manifests ship the same version and the same stdio bridge', async () => {

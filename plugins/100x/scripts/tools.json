@@ -1,7 +1,7 @@
 [
   {
     "name": "100x_list_models",
-    "description": "列出 100x 图片与视频型号、可用方式和规格。带 lines 的型号可选线路，default 为默认线路；带 billing 的线路按 lines 顺序回落，billing 为 pool、paid（付费线路）或 own_key（租户自带 key 的线路，不扣 100x 积分）。价格请使用报价工具。",
+    "description": "列出 100x 图片、视频与音乐型号、可用方式和规格；kind 为 audio 的是音乐型号，outputs_per_run 是一次生成出几首。带 lines 的型号可选线路，default 为默认线路；带 billing 的线路按 lines 顺序回落，billing 为 pool、paid（付费线路）或 own_key（租户自带 key 的线路，不扣 100x 积分）。价格请使用报价工具。",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -17,7 +17,7 @@
   },
   {
     "name": "100x_quote",
-    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。返回报价编号，有效 15 分钟。",
+    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等。返回报价编号，有效 15 分钟。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -85,6 +85,47 @@
             "alternate",
             "tenant"
           ]
+        },
+        "music": {
+          "type": "object",
+          "properties": {
+            "custom": {
+              "type": "boolean",
+              "description": "true：prompt 就是歌词（可用 [Verse]、[Chorus] 分段），title、style、negative_tags 才生效；不填或 false：prompt 是对歌曲的描述，歌词自动写。"
+            },
+            "instrumental": {
+              "type": "boolean",
+              "description": "true：纯音乐，不带人声（短视频配乐常用）。"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "歌名，仅 custom 为 true 时生效。"
+            },
+            "style": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "曲风、乐器、情绪，如 \"city pop, female vocal, 90 bpm\"；仅 custom 为 true 时生效。"
+            },
+            "negative_tags": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "不要的风格或乐器，仅 custom 为 true 时生效。"
+            },
+            "vocal_gender": {
+              "type": "string",
+              "enum": [
+                "female",
+                "male"
+              ],
+              "description": "主唱性别；纯音乐时不填。"
+            }
+          },
+          "additionalProperties": false,
+          "description": "仅音乐型号（kind 为 audio）使用；音乐型号不收 aspect_ratio、resolution、quality、duration_seconds。"
         }
       },
       "required": [
@@ -158,6 +199,41 @@
       "required": [
         "quote_id",
         "idempotency_key"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "100x_generate_music",
+    "description": "提交已报价的一次音乐生成（文生音乐，一次出 outputs_per_run 首）；按 max_credits 控制预算，必填、最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是每首歌的下载链接。相同意图复用 idempotency_key，避免重复生成。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "quote_id": {
+          "type": "string",
+          "pattern": "^100x_[a-z]+_[a-f0-9]{32}$"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{8,120}$"
+        },
+        "max_credits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "quote_id",
+        "idempotency_key",
+        "max_credits"
       ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -396,6 +472,47 @@
                   "alternate",
                   "tenant"
                 ]
+              },
+              "music": {
+                "type": "object",
+                "properties": {
+                  "custom": {
+                    "type": "boolean",
+                    "description": "true：prompt 就是歌词（可用 [Verse]、[Chorus] 分段），title、style、negative_tags 才生效；不填或 false：prompt 是对歌曲的描述，歌词自动写。"
+                  },
+                  "instrumental": {
+                    "type": "boolean",
+                    "description": "true：纯音乐，不带人声（短视频配乐常用）。"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "歌名，仅 custom 为 true 时生效。"
+                  },
+                  "style": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "曲风、乐器、情绪，如 \"city pop, female vocal, 90 bpm\"；仅 custom 为 true 时生效。"
+                  },
+                  "negative_tags": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "不要的风格或乐器，仅 custom 为 true 时生效。"
+                  },
+                  "vocal_gender": {
+                    "type": "string",
+                    "enum": [
+                      "female",
+                      "male"
+                    ],
+                    "description": "主唱性别；纯音乐时不填。"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "仅音乐型号（kind 为 audio）使用；音乐型号不收 aspect_ratio、resolution、quality、duration_seconds。"
               }
             },
             "required": [
@@ -659,7 +776,7 @@
   },
   {
     "name": "100x_rebuild_submit",
-    "description": "提交改片，开始把视频的段换成所选产品。报价超过 max_credits 时不提交。相同意图复用 idempotency_key，不会重复提交。看片、挑版本和修改在 page_url 的改片页里做。",
+    "description": "提交改片，开始把视频的段换成所选产品。报价超过 max_credits 时不提交。相同意图复用 idempotency_key，不会重复提交。只换画面里出现产品的段；台词和字幕里说着旧产品的句子（包括画面里没有产品的对话），在 page_url 改片页的「台词与配音」改成新产品、用原声重新念、换字幕，积分另算。看片、挑版本和修改也在改片页里做。",
     "inputSchema": {
       "type": "object",
       "properties": {
