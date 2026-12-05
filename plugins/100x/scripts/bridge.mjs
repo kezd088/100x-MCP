@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { ConnectionError, readConnection, request } from './connection.mjs';
 
-const tools = JSON.parse(await readFile(new URL('./tools.json', import.meta.url), 'utf8'));
-const names = new Set(tools.map(tool => tool.name));
+const bundled = JSON.parse(await readFile(new URL('./tools.json', import.meta.url), 'utf8'));
+const TOOL_NAME = /^100x_[a-z0-9_]{1,60}$/;
 let clientInfo = null;
 const deviceConnection = new DeviceConnection(process.env, { open: openInBrowser });
 const skill = await readFile(new URL('../skills/100x-creative/SKILL.md', import.meta.url), 'utf8').catch(() => '');
@@ -15,6 +15,20 @@ const statusTool = {
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
 };
+async function served(id) {
+  try {
+    const { tools } = await request(await readConnection(), { jsonrpc: '2.0', id, method: 'tools/list', params: {} }, { timeoutMs: 8000 });
+    const own = Array.isArray(tools) ? tools.filter(tool => TOOL_NAME.test(tool?.name) && tool.name !== connectTool.name && tool.name !== statusTool.name) : [];
+    if (own.length) return own;
+  } catch {}
+  return bundled;
+}
+let announced = false;
+function announce(value) {
+  if (announced || value?.status !== 'connected') return;
+  announced = true;
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\n');
+}
 function output(id, result) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n'); }
 function rpcError(id, code, message) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } }) + '\n'); }
 function toolResult(value, isError = false) { return { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value, ...(isError ? { isError: true } : {}) }; }
@@ -32,17 +46,17 @@ async function handle(line) {
     }
     return output(id, {
       protocolVersion: ['2025-03-26', '2025-06-18', '2024-11-05'].includes(params?.protocolVersion) ? params.protocolVersion : '2025-03-26',
-      capabilities: { tools: {} }, serverInfo: { name: '100x', version: '0.3.13' },
+      capabilities: { tools: { listChanged: true } }, serverInfo: { name: '100x', version: '0.3.14' },
       instructions,
     });
   }
   if (method === 'ping') return output(id, {});
-  if (method === 'tools/list') return output(id, { tools: [connectTool, statusTool, ...tools] });
+  if (method === 'tools/list') return output(id, { tools: [connectTool, statusTool, ...await served(id)] });
   if (method !== 'tools/call') return rpcError(id, -32601, 'Method not found');
-  if (params?.name !== connectTool.name && params?.name !== statusTool.name && !names.has(params?.name)) return rpcError(id, -32602, 'Unknown 100x tool');
+  if (!TOOL_NAME.test(params?.name)) return rpcError(id, -32602, 'Unknown 100x tool');
   try {
-    if (params.name === connectTool.name) return output(id,toolResult(await deviceConnection.connect()));
-    if (params.name === statusTool.name) return output(id,toolResult(await deviceConnection.status({ wait: 25000 })));
+    if (params.name === connectTool.name) { const value = await deviceConnection.connect(); announce(value); return output(id, toolResult(value)); }
+    if (params.name === statusTool.name) { const value = await deviceConnection.status({ wait: 25000 }); announce(value); return output(id, toolResult(value)); }
     const connection = await readConnection();
     const result = await request(connection, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: params.name, arguments: params.arguments || {}, ...(clientInfo ? { _meta: { 'io.modelcontextprotocol/clientInfo': clientInfo } } : {}) } });
     output(id, result);

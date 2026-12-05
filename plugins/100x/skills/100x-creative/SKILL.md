@@ -1,6 +1,6 @@
 ---
 name: 100x-creative
-description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigravity 中生成或编辑图片、生成视频。适用于用户指定 100x，或要使用 100x 的 GPT 2.5、Grok、Google Omni、Nano Banana、MiniMax H3 型号时。
+description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigravity 中生成或编辑图片、生成视频、生成音乐（歌曲、配乐）。适用于用户指定 100x，或要使用 100x 的 GPT 2.5、Grok、Google Omni、Nano Banana、MiniMax H3、Suno 型号时。
 ---
 
 使用可用的 `100x_*` MCP 工具完成创作。工具名可能带安装命名空间前缀，按后缀识别。
@@ -10,8 +10,10 @@ description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigrav
 1. 每个会话首次使用时调用 `100x_list_models`。从返回的可用型号和 variants 选择匹配的模式、分辨率、比例和时长，不自行猜测规格。
 2. 有参考素材时先上传，取得 `100x_asset_*` 编号。`text` 不含参考素材；`reference` 为参考创作；`first_frame` 为首帧；`first_last_frame` 为首尾帧。每种模式以模型目录为准。
 3. 调用 `100x_quote`，返回当前账户的准确积分报价。用户已授权生成且给出预算时，在预算内直接提交；只要求报价时停在报价。缺少预算且费用未获授权时简短说明本次报价。
-4. 调用 `100x_generate_image` 或 `100x_generate_video`，传入报价编号和 `max_credits`。为每个创作意图生成一次 UUID 作为 `idempotency_key`。重试同一意图时复用原报价和原编号；不要为网络重试新建付费任务。一次调用只生成一张图片或一段视频。
+4. 调用 `100x_generate_image`、`100x_generate_video` 或 `100x_generate_music`（按型号的 `kind`），传入报价编号和 `max_credits`。为每个创作意图生成一次 UUID 作为 `idempotency_key`。重试同一意图时复用原报价和原编号；不要为网络重试新建付费任务。一次调用只生成一张图片、一段视频或一次音乐（一次音乐出 `outputs_per_run` 首）。
 5. 取得任务号就告诉用户已提交。按 `poll_after_ms` 查询 `100x_get_task`；状态未变时避免重复刷消息。成功后使用包内 `media.mjs download` 把 `outputs` 中的 100x 链接保存到当前任务的 `outputs/100x/` 下，文件名使用任务编号且不能覆盖现有文件。遵守宿主媒体政策；不允许为绕过展示限制而下载时，使用原生预览或返回 100x 链接。保存允许时，图片用 `![100x 图片](/实际绝对路径.png)` 显示；视频用宿主支持的本地媒体预览，否则提供可点击的绝对路径文件。不要把提交耗时说成成片耗时。
+
+要生成音乐（歌曲、短视频配乐）时：选 `kind` 为 `audio` 的型号（如 `100x-suno-v6`），报价时 `mode` 用 `text`，不填画幅、分辨率和时长。歌曲描述写进 `prompt`，歌词自动写；用户给了歌词时填 `music.custom: true`，`prompt` 就是歌词（可用 `[Verse]`、`[Chorus]` 分段），歌名、曲风、不要的元素分别填 `music.title`、`music.style`、`music.negative_tags`；只要配乐填 `music.instrumental: true`，此时不填 `music.vocal_gender`。一次生成出 `outputs_per_run` 首，`100x_get_task` 的 `outputs` 里每首一个链接，用 `media.mjs download` 保存成音频文件。目前只能按文字生成新歌，不能按上传的参考歌曲翻唱或改编；用户要「克隆」某首歌时如实说明，可以用 `100x_transcribe` 听写原曲歌词，再按它的歌词和曲风描述生成。
 
 本地文件上传：读取 [素材操作说明](references/files.md)，使用包内脚本。不要把完整 base64 塞进对话。
 
