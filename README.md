@@ -6,7 +6,7 @@
 
 让 Codex、Claude Code、Claude 桌面端和 Antigravity 对话接入 100x 图片、视频与音乐生成。登录 100x、核对连接码、确认后即可创作。账户授权与设备管理就在「充值中心」下方的「MCP / SKILL」。
 
-**版本**：v0.3.14 · **Marketplace**：`100x` · **Plugin**：`100x` · **SKILL**：`100x:100x-creative` · **官网**：[100xspeed.app/mcp](https://100xspeed.app/mcp/)
+**版本**：v0.3.15 · **Marketplace**：`100x` · **Plugin**：`100x` · **SKILL**：`100x:100x-creative` · **官网**：[100xspeed.app/mcp](https://100xspeed.app/mcp/)
 
 ---
 
@@ -143,7 +143,7 @@ Windows Codex Desktop 0.155.1 运行时实测成功调用 100x 服务，生成 1
 - **OpenAI**：GPT Image 2.5（1K / Flare / Sunburst）
 - **xAI**：Grok Image 1.5 / 2、Grok Video 1.5
 - **MiniMax**：H3（480P / 1080P）
-- **Suno**：v6 / v5.5 音乐（`100x_generate_music`，一次出 2 首）
+- **Suno**：v6 / v5.5 音乐（`100x_generate_music`，一次出 2 首）；v6 可按参考音频翻唱改编
 
 > 实际可用型号以实时目录为准。积分扣减以提交前 `100x_quote` 即时报价为准，公示页价格为内测基准价。
 

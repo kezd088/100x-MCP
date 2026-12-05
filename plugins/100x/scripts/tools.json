@@ -17,7 +17,7 @@
   },
   {
     "name": "100x_quote",
-    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等。返回报价编号，有效 15 分钟。",
+    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等；variants 里有 mode reference 的音乐型号可以翻唱改编：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，或之前生成的歌曲的 asset_id），prompt 写要改成什么样。返回报价编号，有效 15 分钟。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -212,7 +212,7 @@
   },
   {
     "name": "100x_generate_music",
-    "description": "提交已报价的一次音乐生成（文生音乐，一次出 outputs_per_run 首）；按 max_credits 控制预算，必填、最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是每首歌的下载链接。相同意图复用 idempotency_key，避免重复生成。",
+    "description": "提交已报价的一次音乐生成（文生音乐，或按参考音频翻唱改编，一次出 outputs_per_run 首）；按 max_credits 控制预算，必填、最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是每首歌的下载链接。相同意图复用 idempotency_key，避免重复生成。",
     "inputSchema": {
       "type": "object",
       "properties": {
