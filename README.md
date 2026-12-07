@@ -17,7 +17,7 @@
 在 Codex Desktop 任意任务中发送以下指令：
 
 ```text
-请阅读 https://github.com/kezd088/100x-MCP/blob/main/INSTALL.md，按说明安装 100x MCP + SKILL 到本机 Codex，检查安装结果。不要在对话里索取或显示访问令牌。
+请阅读 https://100xspeed.app/mcp/downloads/INSTALL.md，按说明安装 100x MCP + SKILL 到本机 Codex，检查安装结果。不要在对话里索取或显示访问令牌。
 ```
 
 ### Claude 桌面端
@@ -52,19 +52,15 @@ agy plugin install https://github.com/kezd088/100x-MCP/tree/main/plugins/100x
 **Windows PowerShell**（打开网页登录授权，凭据由 Windows DPAPI 本地加密保存）：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.ps1))) -Connect
+iex ('& {' + ((irm https://100xspeed.app/mcp/downloads/install.ps1) -replace '^\uFEFF') + '} -Connect')
 ```
 
-公司电脑开了 AppLocker 或 WDAC 时，PowerShell 处在受限语言模式（`$ExecutionContext.SessionState.LanguageMode` 显示 `ConstrainedLanguage`），上面这行会报 `Method invocation is supported only on core types`。改用这条：
-
-```powershell
-iex ('& {' + ((irm https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.ps1) -replace '^\uFEFF') + '} -Connect')
-```
+开了 AppLocker 或 WDAC 的公司电脑（PowerShell 受限语言模式）也用这一条。
 
 **macOS 终端**（同一套网页授权，凭据存入当前用户的 macOS 钥匙串）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.sh | bash -s -- --connect
+curl -fsSL https://100xspeed.app/mcp/downloads/install.sh | bash -s -- --connect
 ```
 
 <details>
@@ -83,7 +79,7 @@ codex plugin add 100x@100x --json
 ./install.sh --source "/your-folder/100x-mcp" --connect
 ```
 
-环境前提：Node.js 22+、Git、Codex CLI 0.155.1+。v0.2.0 曾在 Windows Codex Desktop 0.155.1 验证 8 个工具；v0.3.0 增加网页授权工具，在 Windows 完成 9 个工具的标准输入输出验证；v0.3.1 补齐 macOS 钥匙串授权向导与 `install.sh`，**macOS 真机验收待完成**；v0.3.4 起 Windows 受限语言模式下也能保存凭据。系统兼容性与排错详见 [接入指南](./docs/codex-desktop.md)。
+环境前提：Node.js 22+、Codex CLI 0.155.1+。v0.2.0 曾在 Windows Codex Desktop 0.155.1 验证 8 个工具；v0.3.0 增加网页授权工具，在 Windows 完成 9 个工具的标准输入输出验证；v0.3.1 补齐 macOS 钥匙串授权向导与 `install.sh`，**macOS 真机验收待完成**；v0.3.4 起 Windows 受限语言模式下也能保存凭据。系统兼容性与排错详见 [接入指南](./docs/codex-desktop.md)。
 </details>
 
 ---

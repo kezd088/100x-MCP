@@ -10,7 +10,6 @@
 
 - **操作系统**：Windows 10 / 11（x64），或 macOS 13 及以上（Apple Silicon / Intel）
 - **Node.js**：`v22.0.0` 或更高版本
-- **Git**：已加入系统 PATH
 - **Codex CLI**：0.155.1 或更新版本（支持插件）
 - **100x 账户**：登录后授权当前设备；v0.3.0 起默认使用 100x 官方授权服务。
 
@@ -25,7 +24,7 @@
 在 Codex Desktop 中打开任意任务对话框，复制并发送以下自然语言指令：
 
 ```text
-请阅读 https://github.com/kezd088/100x-MCP/blob/main/INSTALL.md，按说明安装 100x MCP + SKILL 到本机 Codex，检查安装结果。不要在对话里索取或显示访问令牌。
+请阅读 https://100xspeed.app/mcp/downloads/INSTALL.md，按说明安装 100x MCP + SKILL 到本机 Codex，检查安装结果。不要在对话里索取或显示访问令牌。
 ```
 
 Codex 会自动读取安装规范并在后台完成初始化配置。
@@ -35,19 +34,15 @@ Codex 会自动读取安装规范并在后台完成初始化配置。
 Windows PowerShell，运行以下单行命令：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.ps1))) -Connect
+iex ('& {' + ((irm https://100xspeed.app/mcp/downloads/install.ps1) -replace '^\uFEFF') + '} -Connect')
 ```
 
-PowerShell 处在受限语言模式（`$ExecutionContext.SessionState.LanguageMode` 显示 `ConstrainedLanguage`）时，上面这行会报 `Method invocation is supported only on core types`，改用这条：
-
-```powershell
-iex ('& {' + ((irm https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.ps1) -replace '^\uFEFF') + '} -Connect')
-```
+开了 AppLocker 或 WDAC 的公司电脑（PowerShell 受限语言模式）也用这一条。
 
 macOS 终端，运行以下单行命令：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.sh | bash -s -- --connect
+curl -fsSL https://100xspeed.app/mcp/downloads/install.sh | bash -s -- --connect
 ```
 
 - **`-Connect` / `--connect` 选项**：打开 100x 授权页面，核对连接码并允许后自动加密保存——Windows 走 **DPAPI** 存到 `%LOCALAPPDATA%/100x/connection.json`，macOS 走 **钥匙串**（服务名 `100x-codex`）、配置文件 `~/Library/Application Support/100x/connection.json` 里只留条目引用。凭据不会出现在终端或对话中。
@@ -136,9 +131,7 @@ codex plugin list --marketplace 100x --json
 
 ### 更新插件
 
-```powershell
-codex plugin marketplace upgrade 100x
-```
+重新运行一次「方式 B」的安装命令（或安装时用的命令）。脚本会从 `https://100xspeed.app/mcp/downloads/` 下载新的插件包，替换固定目录并装上新版本。
 
 ### 卸载插件
 
@@ -181,4 +174,4 @@ codex plugin marketplace remove 100x
 
 ### Q7: Windows 提示「无法加密凭据，请重试保存」，网页上的连接一直「等待保存」
 - **原因**：v0.3.3 及更早版本在 PowerShell 受限语言模式（AppLocker / WDAC）下存不了凭据，没存成就不会回执给网站，所有调用都报 `100X_NOT_CONNECTED`。
-- **解决**：升级到 v0.3.4：先运行 `codex plugin marketplace upgrade 100x`，再用上面受限模式那条命令重新安装并连接。已经在普通模式下连好的，升级后不用重新连接。
+- **解决**：升级到 v0.3.4：用上面的 Windows 安装命令重新安装并连接。已经在普通模式下连好的，升级后不用重新连接。
