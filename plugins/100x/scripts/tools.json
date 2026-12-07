@@ -86,6 +86,12 @@
             "tenant"
           ]
         },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "出几张图或几条视频（音乐是几次，每次出 outputs_per_run 首），默认 1。每份单独生成、单独扣积分，报价 credits 是合计；提交后 task_ids 里每份一个任务号。"
+        },
         "music": {
           "type": "object",
           "properties": {
@@ -144,7 +150,7 @@
   },
   {
     "name": "100x_generate_image",
-    "description": "提交已报价的单张图片；按 max_credits 控制预算。立即返回任务号。相同意图必须复用 idempotency_key，避免重复生成。",
+    "description": "提交已报价的图片，报价填了 count 就出 count 张；按 max_credits 控制合计预算。立即返回任务号，多张时 task_ids 里每张一个。相同意图必须复用 idempotency_key，避免重复生成。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -159,7 +165,7 @@
         "max_credits": {
           "type": "number",
           "minimum": 0,
-          "maximum": 10000
+          "maximum": 1000000
         }
       },
       "required": [
@@ -179,7 +185,7 @@
   },
   {
     "name": "100x_generate_video",
-    "description": "提交已报价的一段视频；立即返回任务号，视频在后台生成。Omni、MiniMax、Seedance 的 max_credits 可不填，填了报价超出即拦；其他型号必填，最多 10000。相同意图复用 idempotency_key。",
+    "description": "提交已报价的视频，报价填了 count 就出 count 条；立即返回任务号，多条时 task_ids 里每条一个，视频在后台生成。Omni、MiniMax、Seedance 的 max_credits 可不填，填了合计报价超出即拦；其他型号必填，每份最多 10000。相同意图复用 idempotency_key。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -212,7 +218,7 @@
   },
   {
     "name": "100x_generate_music",
-    "description": "提交已报价的一次音乐生成（文生音乐，或按参考音频翻唱改编，一次出 outputs_per_run 首）；按 max_credits 控制预算，必填、最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是每首歌的下载链接。相同意图复用 idempotency_key，避免重复生成。",
+    "description": "提交已报价的一次音乐生成（文生音乐，或按参考音频翻唱改编，一次出 outputs_per_run 首，报价填了 count 就生成 count 次）；按 max_credits 控制合计预算，必填、每份最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是每首歌的下载链接。相同意图复用 idempotency_key，避免重复生成。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -227,7 +233,7 @@
         "max_credits": {
           "type": "number",
           "minimum": 0,
-          "maximum": 10000
+          "maximum": 1000000
         }
       },
       "required": [
@@ -472,6 +478,12 @@
                   "alternate",
                   "tenant"
                 ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "出几张图或几条视频（音乐是几次，每次出 outputs_per_run 首），默认 1。每份单独生成、单独扣积分，报价 credits 是合计；提交后 task_ids 里每份一个任务号。"
               },
               "music": {
                 "type": "object",
