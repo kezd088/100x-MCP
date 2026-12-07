@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([string]$Source = 'kezd088/100x-MCP', [switch]$Connect)
+param([string]$Source = 'https://100xspeed.app/mcp/downloads/100x-mcp.tar.gz', [switch]$Connect)
 $ErrorActionPreference = 'Stop'
 # 受限语言模式（AppLocker、WDAC）不让改控制台编码，那时用系统默认编码，安装和凭据保存都不受影响。
 if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
@@ -11,7 +11,7 @@ function Invoke-CodexJson {
     return ($result -join "`n" | ConvertFrom-Json)
 }
 
-foreach ($name in @('node','git','codex')) {
+foreach ($name in @('node','codex')) {
     if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { throw "未找到 $name。请先安装所需工具，再重新运行；100x 不会自动改动全局软件。" }
 }
 $nodeVersion = & node --version
@@ -23,8 +23,46 @@ if ($LASTEXITCODE -ne 0 -or $codexVersion -notmatch '(\d+\.\d+\.\d+)' -or [versi
     throw '100x 桌面端插件需要 Codex CLI 0.155.1 或更新版本。'
 }
 
+if ($Source -match '^https?://.+\.tar\.gz$') {
+    if (-not (Get-Command tar -ErrorAction SilentlyContinue)) { throw '未找到 tar。请先安装所需工具，再重新运行；100x 不会自动改动全局软件。' }
+    $dataDir = Join-Path $env:LOCALAPPDATA '100x'
+    $target = Join-Path $dataDir 'marketplace'
+    New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+    $staging = Join-Path $dataDir ('.download-' + $PID + '-' + (Get-Random))
+    New-Item -ItemType Directory -Path (Join-Path $staging 'package') -Force | Out-Null
+    try {
+        Write-Host ('正在下载 100x 插件包：' + $Source)
+        $ProgressPreference = 'SilentlyContinue'
+        try { Invoke-WebRequest -UseBasicParsing -Uri $Source -OutFile (Join-Path $staging '100x-mcp.tar.gz') }
+        catch { throw ('插件包下载失败，原有安装未改动：' + $_.Exception.Message) }
+        Push-Location -LiteralPath $staging
+        try { & tar -xzf '100x-mcp.tar.gz' -C 'package' } finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) { throw '插件包解压失败，原有安装未改动。' }
+        $package = Join-Path $staging 'package'
+        if (-not (Test-Path -LiteralPath (Join-Path $package '.agents/plugins/marketplace.json') -PathType Leaf) -or
+            -not (Test-Path -LiteralPath (Join-Path $package 'plugins/100x/plugin.json') -PathType Leaf)) {
+            throw '插件包内容不完整，原有安装未改动。'
+        }
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+        Move-Item -LiteralPath $package -Destination $target
+    } finally {
+        if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+    }
+    $Source = $target
+}
+
 Write-Host '正在为 Codex 桌面端安装 100x MCP / SKILL…'
-$marketplace = Invoke-CodexJson -Arguments @('plugin','marketplace','add',$Source,'--json')
+$added = & codex plugin marketplace add $Source --json
+if ($LASTEXITCODE -ne 0) {
+    $known = Invoke-CodexJson -Arguments @('plugin','marketplace','list','--json')
+    if (-not @($known.marketplaces | Where-Object { $_.name -eq '100x' }).Count) { throw 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。' }
+    Write-Host '100x 之前从别的来源登记过，先移除旧登记再重新登记。'
+    & codex plugin marketplace remove 100x | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。' }
+    $added = & codex plugin marketplace add $Source --json
+    if ($LASTEXITCODE -ne 0) { throw 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。' }
+}
+$marketplace = $added -join "`n" | ConvertFrom-Json
 if ($marketplace.marketplaceName -ne '100x') { throw '来源不是 100x 插件目录，停止安装。' }
 $installed = Invoke-CodexJson -Arguments @('plugin','add','100x@100x','--json')
 if ($installed.pluginId -ne '100x@100x' -or -not $installed.installedPath) { throw '未收到有效的 100x 安装回执。' }

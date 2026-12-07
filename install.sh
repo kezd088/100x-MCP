@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 100x MCP / SKILL 安装器（macOS / Linux）。与 install.ps1 同一套检查：只调用 Codex 原生命令，
+# 100x MCP / SKILL 安装器（macOS / Linux）。与 install.ps1 同一套检查：
 # 不安装全局软件、不改其他插件或模型配置、不启动 CLI 会话。
 set -euo pipefail
 
-SOURCE='kezd088/100x-MCP'
+SOURCE='https://100xspeed.app/mcp/downloads/100x-mcp.tar.gz'
 CONNECT=0
 
 fail() { printf '%s\n' "$1" >&2; exit 1; }
@@ -13,13 +13,13 @@ while [ $# -gt 0 ]; do
     --source) SOURCE="${2:-}"; shift 2 ;;
     --source=*) SOURCE="${1#*=}"; shift ;;
     --connect) CONNECT=1; shift ;;
-    -h|--help) printf '用法：install.sh [--source <owner/repo 或本地目录>] [--connect]\n'; exit 0 ;;
+    -h|--help) printf '用法：install.sh [--source <插件包地址、owner/repo 或本地目录>] [--connect]\n'; exit 0 ;;
     *) fail "未知参数：$1" ;;
   esac
 done
 [ -n "$SOURCE" ] || fail '--source 需要一个值。'
 
-for name in node git codex; do
+for name in node codex; do
   command -v "$name" >/dev/null 2>&1 || fail "未找到 $name。请先安装所需工具，再重新运行；100x 不会自动改动全局软件。"
 done
 
@@ -47,8 +47,46 @@ json_field() {
     });' "$1"
 }
 
+case "$SOURCE" in
+  http://*.tar.gz|https://*.tar.gz)
+    for name in curl tar; do
+      command -v "$name" >/dev/null 2>&1 || fail "未找到 $name。请先安装所需工具，再重新运行；100x 不会自动改动全局软件。"
+    done
+    if [ "$(uname -s)" = 'Darwin' ]; then
+      data_dir="$HOME/Library/Application Support/100x"
+    else
+      data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/100x"
+    fi
+    target="$data_dir/marketplace"
+    mkdir -p "$data_dir"
+    staging="$(mktemp -d "$data_dir/.download-XXXXXX")"
+    trap 'rm -r "$staging"' EXIT
+    printf '%s\n' "正在下载 100x 插件包：$SOURCE"
+    curl -fsSL "$SOURCE" -o "$staging/100x-mcp.tar.gz" || fail '插件包下载失败，原有安装未改动。'
+    mkdir "$staging/package"
+    tar -xzf "$staging/100x-mcp.tar.gz" -C "$staging/package" || fail '插件包解压失败，原有安装未改动。'
+    [ -f "$staging/package/.agents/plugins/marketplace.json" ] && [ -f "$staging/package/plugins/100x/plugin.json" ] \
+      || fail '插件包内容不完整，原有安装未改动。'
+    if [ -e "$target" ]; then rm -r "$target"; fi
+    mv "$staging/package" "$target"
+    SOURCE="$target"
+    ;;
+esac
+
+register() { codex plugin marketplace add "$SOURCE" --json; }
+
 printf '%s\n' '正在为 Codex 桌面端安装 100x MCP / SKILL…'
-marketplace="$(codex plugin marketplace add "$SOURCE" --json)" || fail 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。'
+if ! marketplace="$(register)"; then
+  codex plugin marketplace list --json | node -e '
+    let text = ""; process.stdin.on("data", d => text += d).on("end", () => {
+      try { const value = JSON.parse(text);
+        process.exit((value.marketplaces || []).some(item => item.name === "100x") ? 0 : 1);
+      } catch { process.exit(1); }
+    });' || fail 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。'
+  printf '%s\n' '100x 之前从别的来源登记过，先移除旧登记再重新登记。'
+  codex plugin marketplace remove 100x >/dev/null || fail 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。'
+  marketplace="$(register)" || fail 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。'
+fi
 [ "$(printf '%s' "$marketplace" | json_field marketplaceName)" = '100x' ] || fail '来源不是 100x 插件目录，停止安装。'
 
 installed="$(codex plugin add 100x@100x --json)" || fail 'Codex 插件命令失败，未宣称安装成功。请查看上方错误。'

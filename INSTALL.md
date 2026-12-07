@@ -4,9 +4,12 @@
 
 ## 按顺序执行
 
-1. 检查本机 `node --version`（22+）、`git --version`、`codex plugin add --help`。缺少依赖时说明缺项，不自动全局安装或修改系统设置。
-2. 从 `https://github.com/kezd088/100x-MCP` 下载或克隆到持久目录，先阅读 `install.ps1` 与 `plugins/100x/.mcp.json`。不要把临时目录当长期插件来源。
-3. Windows 执行 `powershell -NoProfile -ExecutionPolicy Bypass -File ./install.ps1`；macOS 执行 `bash ./install.sh`。这里的 Bypass 只影响此进程，不修改系统执行策略。两个安装器使用同一套检查与 Codex 原生命令注册 GitHub 插件目录并安装 `100x@100x`；不启动 CLI 会话、不改其他插件或模型配置。
+1. 检查本机 `node --version`（22+）、`codex plugin add --help`。缺少依赖时说明缺项，不自动全局安装或修改系统设置。
+2. 下载安装脚本：Windows 取 `https://100xspeed.app/mcp/downloads/install.ps1`，macOS 取 `https://100xspeed.app/mcp/downloads/install.sh`，先阅读再运行。脚本自己从同一个站点下载插件包 `100x-mcp.tar.gz`，解到固定目录（macOS `~/Library/Application Support/100x/marketplace`，Linux `~/.local/share/100x/marketplace`，Windows `%LOCALAPPDATA%/100x/marketplace`）再登记到 Codex；整个过程不需要 GitHub，也不需要 git。
+3. Windows 执行 `powershell -NoProfile -ExecutionPolicy Bypass -File <下载的 install.ps1>`；macOS 执行 `bash <下载的 install.sh>`。这里的 Bypass 只影响此进程，不修改系统执行策略。两个安装器使用同一套检查与 Codex 原生命令登记固定目录里的插件并安装 `100x@100x`；不启动 CLI 会话、不改其他插件或模型配置。
+
+   给执行安装的 AI：安装脚本要写 Codex 的配置目录（`~/.codex`）和 100x 的数据目录，都在工作区沙箱之外。运行这一步前，向用户申请在沙箱外运行这条命令；申请不下来，就把下面「一条安装命令」原样交给用户，请用户自己在终端里粘贴运行，不要自己往 `.codex` 目录里手动拷文件。
+
 4. 检查 `codex plugin list --marketplace 100x --json`：`100x@100x` 必须已安装且 `enabled: true`。检查 `codex mcp list --json` 中出现 `100x`，并检查安装目录内 `skills/100x-creative/SKILL.md` 存在。仅文件存在不代表服务连接成功。
 5. 在新任务中调用 `100x_connect`，打开返回的 100x 授权页面，将连接码展示给用户核对。用户自行登录并点击允许，Agent 不代替用户授予账户权限。按返回间隔检查 `100x_connection_status`，只有 `connected` 才算完成。备选入口是安装器的 `-Connect`（Windows）或 `--connect`（macOS）。不要索取令牌到聊天。
 6. 提醒用户回到 Codex 桌面端新建任务，输入 `$100x:100x-creative 检查 100x 连接，列出可用型号和余额，不生成。` SKILL 和 MCP 工具在新任务中加载。此命令不扣生成积分。
@@ -16,7 +19,7 @@
 
 Claude 桌面端的聊天窗口不读插件市场，装扩展包：下载 `https://100xspeed.app/mcp/downloads/100x.mcpb`，双击用 Claude 打开并点「安装」；没弹窗就在 「设置 → 桌面应用」→「扩展」旁的「管理」→「高级设置」→「安装扩展…」 选这个文件；团队版、企业版开了扩展允许列表的，安装和更新都由组织所有者在 「组织设置 → 连接器 → 桌面」 上传并加给团队，成员从组织目录安装。扩展用 Claude 自带的 Node，不需要本机装 Node。装好后在新对话发「连接 100x」，把授权链接和连接码给用户核对，用户允许后按返回间隔查 `100x_connection_status`，只有 `connected` 才算完成。凭据与 Codex、Claude Code 共用。
 
-打包（维护者）：`npm run pack:desktop` 生成 `dist/100x.mcpb`，传到 GitHub Release 和文档站 `mcp/downloads/100x.mcpb`。
+打包（维护者）：`npm run pack:desktop` 生成 `dist/100x.mcpb`，传到 GitHub Release 和文档站 `mcp/downloads/100x.mcpb`。`npm run pack:site` 生成 `dist/site/` 四个文件（`100x-mcp.tar.gz`、`install.sh`、`install.ps1`、`INSTALL.md`），传到文档站 `mcp/downloads/`；插件包打的是已提交的 HEAD，先提交再打包。
 
 ## Claude Code
 
@@ -39,32 +42,35 @@ Antigravity 读插件里的 `mcp_config.json`，其中 `HUNDREDX_HOST=Antigravit
 
 ## 一条安装命令（Codex）
 
-Windows PowerShell（可以先浏览本仓库的 `install.ps1`）：
+Windows PowerShell（可以先浏览 `https://100xspeed.app/mcp/downloads/install.ps1`）：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.ps1))) -Connect
+iex ('& {' + ((irm https://100xspeed.app/mcp/downloads/install.ps1) -replace '^\uFEFF') + '} -Connect')
 ```
 
-PowerShell 处在受限语言模式（`$ExecutionContext.SessionState.LanguageMode` 显示 `ConstrainedLanguage`，常见于开了 AppLocker 或 WDAC 的公司电脑）时，上面这行会被拦，改用这条：
+开了 AppLocker 或 WDAC 的公司电脑（PowerShell 受限语言模式）也用这一条。
 
-```powershell
-iex ('& {' + ((irm https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.ps1) -replace '^\uFEFF') + '} -Connect')
-```
-
-macOS 终端（可以先浏览本仓库的 `install.sh`）：
+macOS 终端（可以先浏览 `https://100xspeed.app/mcp/downloads/install.sh`）：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kezd088/100x-MCP/main/install.sh | bash -s -- --connect
+curl -fsSL https://100xspeed.app/mcp/downloads/install.sh | bash -s -- --connect
 ```
 
 如果交给 Codex 执行，省略 `-Connect` / `--connect`，在新任务中发送「连接 100x」，由用户在网页确认授权。之后的生成都在桌面端对话中进行。
 
 ## 手动安装 / 其他平台
 
+下载插件包 `https://100xspeed.app/mcp/downloads/100x-mcp.tar.gz`，解到一个长期保留、路径不变的目录（Codex 只记这个目录的路径，不复制文件），再登记并安装：
+
 ```sh
-codex plugin marketplace add kezd088/100x-MCP --json
+curl -fsSLO https://100xspeed.app/mcp/downloads/100x-mcp.tar.gz
+mkdir -p "<长期保留的目录>"
+tar -xzf 100x-mcp.tar.gz -C "<长期保留的目录>"
+codex plugin marketplace add "<长期保留的目录>" --json
 codex plugin add 100x@100x --json
 ```
+
+能连 GitHub 的也可以直接登记仓库：`codex plugin marketplace add kezd088/100x-MCP --json`，再 `codex plugin add 100x@100x --json`。
 
 macOS 凭据存在当前用户的钥匙串（`security` 服务名 `100x-codex`），配置文件在 `~/Library/Application Support/100x/connection.json` 且只记录条目引用。Windows 凭据用当前用户的 DPAPI 加密，存在 `%LOCALAPPDATA%/100x/connection.json`，文件只给当前用户和 SYSTEM；PowerShell 处在受限语言模式时同样能存。
 
@@ -74,6 +80,6 @@ Linux 的加密凭据向导仍未提供：`install.sh` 可以装插件，但保�
 
 ## 状态与更新
 
-v0.3.17 默认连接 `https://100xspeed.app/api/mcp`，通过 100x 网页授权当前设备。安装不赠送积分。生产模型、规格与费用以 100x 实时目录及报价为准。更新可运行 `codex plugin marketplace upgrade 100x` 后重新执行安装器。卸载执行 `codex plugin remove 100x@100x`；加密凭据不会随之删除，需要清除时由用户自行管理：Windows 删 `%LOCALAPPDATA%/100x/connection.json` 及其备份，macOS 删 `~/Library/Application Support/100x/connection.json` 并在「钥匙串访问」中删除服务名 `100x-codex` 的条目。
+v0.3.17 默认连接 `https://100xspeed.app/api/mcp`，通过 100x 网页授权当前设备。安装不赠送积分。生产模型、规格与费用以 100x 实时目录及报价为准。更新：重新运行一次安装命令，脚本会下载新的插件包、替换固定目录并装上新版本。卸载执行 `codex plugin remove 100x@100x`；加密凭据不会随之删除，需要清除时由用户自行管理：Windows 删 `%LOCALAPPDATA%/100x/connection.json` 及其备份，macOS 删 `~/Library/Application Support/100x/connection.json` 并在「钥匙串访问」中删除服务名 `100x-codex` 的条目。
 
 开发验证可使用 `./install.ps1 -Source <本地仓库绝对路径>` 或 `./install.sh --source <本地仓库绝对路径>`；这只应连接本机测试服务。不要把 localhost 地址作为其他用户的公网接入地址。
