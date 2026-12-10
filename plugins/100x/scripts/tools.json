@@ -1,7 +1,7 @@
 [
   {
     "name": "100x_list_models",
-    "description": "列出 100x 图片、视频与音乐型号、可用方式和规格；kind 为 audio 的是音乐型号，outputs_per_run 是一次生成出几首。带 lines 的型号可选线路，default 为默认线路；带 billing 的线路按 lines 顺序回落，billing 为 pool、paid（付费线路）或 own_key（租户自带 key 的线路，不扣 100x 积分）。价格请使用报价工具。",
+    "description": "列出 100x 图片、视频、音乐与配音型号、可用方式和规格；category 为 image、video、music 或 speech（kind 为 audio 的是音乐和配音型号，按 category 区分），音乐的 outputs_per_run 是一次生成出几首。带 lines 的型号可选线路，default 为默认线路；带 billing 的线路按 lines 顺序回落，billing 为 pool、paid（付费线路）或 own_key（租户自带 key 的线路，不扣 100x 积分）。价格请使用报价工具。",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -17,7 +17,7 @@
   },
   {
     "name": "100x_quote",
-    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等；variants 里有 mode reference 的音乐型号可以翻唱改编：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，或之前生成的歌曲的 asset_id），prompt 写要改成什么样。返回报价编号，有效 15 分钟。",
+    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等；variants 里有 mode reference 的音乐型号可以翻唱改编：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，或之前生成的歌曲的 asset_id），prompt 写要改成什么样。配音型号（category 为 speech）的 prompt 就是要念的文字，音色、语速填 speech（音色编号用 100x_list_voices 查）；variants 里有 mode reference 的配音型号可以用一段人声念新台词：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，如原片配音员的一段干声），不填 speech.voice_id。返回报价编号，有效 15 分钟。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -90,7 +90,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
-          "description": "出几张图或几条视频（音乐是几次，每次出 outputs_per_run 首），默认 1。每份单独生成、单独扣积分，报价 credits 是合计；提交后 task_ids 里每份一个任务号。"
+          "description": "出几张图或几条视频（音乐、配音是几次，音乐每次出 outputs_per_run 首），默认 1。每份单独生成、单独扣积分，报价 credits 是合计；提交后 task_ids 里每份一个任务号。"
         },
         "music": {
           "type": "object",
@@ -131,7 +131,54 @@
             }
           },
           "additionalProperties": false,
-          "description": "仅音乐型号（kind 为 audio）使用；音乐型号不收 aspect_ratio、resolution、quality、duration_seconds。"
+          "description": "仅音乐型号（category 为 music）使用；音乐型号不收 aspect_ratio、resolution、quality、duration_seconds、speech。"
+        },
+        "speech": {
+          "type": "object",
+          "properties": {
+            "voice_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "音色编号，取自 100x_list_voices 的 voice_id。ElevenLabs、HeyGen 必填（除非带参考音频）；Fish Audio 不填用默认音色。"
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 2,
+              "description": "语速倍数，1 为正常；ElevenLabs 只收 0.7–1.2。"
+            },
+            "volume": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10,
+              "description": "音量增减（分贝），0 为原音量；ElevenLabs 不收。"
+            },
+            "stability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "仅 ElevenLabs：稳定度，越高越平稳、越低越有起伏。"
+            },
+            "similarity_boost": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "仅 ElevenLabs：贴近原音色的程度。"
+            },
+            "style": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "仅 ElevenLabs：风格夸张程度，0 最自然。"
+            },
+            "use_speaker_boost": {
+              "type": "boolean",
+              "description": "仅 ElevenLabs：增强与原音色的相似度。"
+            }
+          },
+          "additionalProperties": false,
+          "description": "仅配音型号（category 为 speech）使用：prompt 就是要念的文字。配音型号不收 music、aspect_ratio、resolution、quality、duration_seconds。"
         }
       },
       "required": [
@@ -219,6 +266,84 @@
   {
     "name": "100x_generate_music",
     "description": "提交已报价的一次音乐生成（文生音乐，或按参考音频翻唱改编，一次出 outputs_per_run 首，报价填了 count 就生成 count 次）；按 max_credits 控制合计预算，必填、每份最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是每首歌的下载链接。相同意图复用 idempotency_key，避免重复生成。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "quote_id": {
+          "type": "string",
+          "pattern": "^100x_[a-z]+_[a-f0-9]{32}$"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{8,120}$"
+        },
+        "max_credits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "quote_id",
+        "idempotency_key",
+        "max_credits"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "100x_list_voices",
+    "description": "按配音型号列可用音色：voice_id、名字、语言、性别、试听链接 preview_url；source 为 library 的是 100x 音色库，catalog 是厂商音色目录。has_more 为 true 时用 next_page_token 翻页。能用参考音频克隆的型号另给 cloned_references：之前在 100x 克隆过的声音，asset_id 可直接放进报价的 references。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "配音型号 id，如 100x-elevenlabs-multilingual-v2、100x-fish-audio-s2.1-pro、100x-heygen-starfish。"
+        },
+        "search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "按名字、描述、标签筛选。"
+        },
+        "page_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "上一页返回的 next_page_token。"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "厂商目录每页条数，默认 50。"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "100x_generate_speech",
+    "description": "提交已报价的一次配音（文字转语音，或用参考音频的声音念新台词，报价填了 count 就生成 count 次）；按 max_credits 控制合计预算，必填、每份最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是音频下载链接。相同意图复用 idempotency_key，避免重复生成。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -483,7 +608,7 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100,
-                "description": "出几张图或几条视频（音乐是几次，每次出 outputs_per_run 首），默认 1。每份单独生成、单独扣积分，报价 credits 是合计；提交后 task_ids 里每份一个任务号。"
+                "description": "出几张图或几条视频（音乐、配音是几次，音乐每次出 outputs_per_run 首），默认 1。每份单独生成、单独扣积分，报价 credits 是合计；提交后 task_ids 里每份一个任务号。"
               },
               "music": {
                 "type": "object",
@@ -524,7 +649,54 @@
                   }
                 },
                 "additionalProperties": false,
-                "description": "仅音乐型号（kind 为 audio）使用；音乐型号不收 aspect_ratio、resolution、quality、duration_seconds。"
+                "description": "仅音乐型号（category 为 music）使用；音乐型号不收 aspect_ratio、resolution、quality、duration_seconds、speech。"
+              },
+              "speech": {
+                "type": "object",
+                "properties": {
+                  "voice_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "音色编号，取自 100x_list_voices 的 voice_id。ElevenLabs、HeyGen 必填（除非带参考音频）；Fish Audio 不填用默认音色。"
+                  },
+                  "speed": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 2,
+                    "description": "语速倍数，1 为正常；ElevenLabs 只收 0.7–1.2。"
+                  },
+                  "volume": {
+                    "type": "number",
+                    "minimum": -10,
+                    "maximum": 10,
+                    "description": "音量增减（分贝），0 为原音量；ElevenLabs 不收。"
+                  },
+                  "stability": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "仅 ElevenLabs：稳定度，越高越平稳、越低越有起伏。"
+                  },
+                  "similarity_boost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "仅 ElevenLabs：贴近原音色的程度。"
+                  },
+                  "style": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "仅 ElevenLabs：风格夸张程度，0 最自然。"
+                  },
+                  "use_speaker_boost": {
+                    "type": "boolean",
+                    "description": "仅 ElevenLabs：增强与原音色的相似度。"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "仅配音型号（category 为 speech）使用：prompt 就是要念的文字。配音型号不收 music、aspect_ratio、resolution、quality、duration_seconds。"
               }
             },
             "required": [

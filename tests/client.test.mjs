@@ -58,7 +58,8 @@ test('fresh stdio starts without credentials and exposes actionable connection s
     const skill = await readFile(resolve(plugin, 'skills/100x-creative/SKILL.md'), 'utf8');
     assert.ok(init.result.instructions.includes('100x_connection_status') && skill.includes(init.result.instructions), 'hosts without skills, like Claude Desktop, get the skill body as server instructions');
     const listed = (await call('tools/list')).result.tools;
-    assert.equal(listed.length, 20);
+    assert.equal(listed.length, 22);
+    assert.ok(listed.some(tool => tool.name === '100x_generate_speech') && listed.some(tool => tool.name === '100x_list_voices'), 'offline, the bundled list already has speech');
     assert.ok(listed.some(tool => tool.name === '100x_generate_music'), 'offline, the bundled list already has music');
     assert.ok(!listed.some(tool => tool.name === '100x_push_storyboard'), 'the retired storyboard push tool is gone');
     assert.ok(listed.some(tool => tool.name === '100x_report_production'), 'the production report tool is exposed');
