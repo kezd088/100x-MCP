@@ -1,6 +1,6 @@
 ---
 name: 100x-creative
-description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigravity 中生成或编辑图片、生成视频、生成音乐（歌曲、配乐）、配音（文字转语音、用原声念新台词）。适用于用户指定 100x，或要使用 100x 的 GPT 2.5、Grok、Google Omni、Nano Banana、MiniMax H3、Suno、ElevenLabs、Fish Audio、HeyGen 型号时。
+description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigravity 中生成或编辑图片、生成视频、生成音乐（歌曲、配乐）、配音（文字转语音、用原声念新台词、换声）。适用于用户指定 100x，或要使用 100x 的 GPT 2.5、Grok、Google Omni、Nano Banana、MiniMax H3、Suno、ElevenLabs、Fish Audio、HeyGen 型号时。
 ---
 
 使用可用的 `100x_*` MCP 工具完成创作。工具名可能带安装命名空间前缀，按后缀识别。
@@ -15,7 +15,7 @@ description: 用 100x MCP 在 Codex、Claude Code、Claude 桌面端或 Antigrav
 
 要生成音乐（歌曲、短视频配乐）时：选 `category` 为 `music` 的型号（如 `100x-suno-v6`），报价时 `mode` 用 `text`，不填画幅、分辨率和时长。歌曲描述写进 `prompt`，歌词自动写；用户给了歌词时填 `music.custom: true`，`prompt` 就是歌词（可用 `[Verse]`、`[Chorus]` 分段），歌名、曲风、不要的元素分别填 `music.title`、`music.style`、`music.negative_tags`；只要配乐填 `music.instrumental: true`，此时不填 `music.vocal_gender`。一次生成出 `outputs_per_run` 首，`100x_get_task` 的 `outputs` 里每首一个链接，用 `media.mjs download` 保存成音频文件。用户要按一首已有的歌翻唱、改编或「克隆」时：先看 `100x_list_models`，音乐型号的 variants 里有 `mode: reference` 的才能做；报价时 `mode` 填 `reference`，`references` 放一段音频的 `100x_asset_*`（本地歌曲先上传，之前生成的歌直接用它的 asset_id），`prompt` 写要改成什么样（换曲风、换乐器、改成纯音乐），其余 `music` 字段同上。没有这种 variant 时如实说明，可以用 `100x_transcribe` 听写原曲歌词，再按它的歌词和曲风描述生成新歌。
 
-要配音（口播、旁白、念台词）时：选 `category` 为 `speech` 的型号（`100x-elevenlabs-multilingual-v2`、`100x-fish-audio-s2.1-pro`、`100x-heygen-starfish`），`prompt` 就是要念的文字，不填画幅、分辨率、时长和 `music`。先用 `100x_list_voices` 按型号查音色，把 `voice_id` 填进 `speech.voice_id`；语速、音量填 `speech.speed`、`speech.volume`，ElevenLabs 另收 `stability`、`similarity_boost`、`style`、`use_speaker_boost`，不收 `volume`。用户要用某个人的原声（如原片配音员）念新台词时：型号的 variants 里有 `mode: reference` 的才能做（ElevenLabs、Fish Audio 可以，HeyGen 不行）；报价时 `mode` 填 `reference`，`references` 放一段这个人说话的音频 `100x_asset_*`（本地文件先上传，原片可先上传视频再听写定位），不填 `speech.voice_id`；先确认用户有权使用这个声音。用 `100x_generate_speech` 提交，完成后 `100x_get_task` 的 `outputs` 里是音频链接，用 `media.mjs download` 保存。
+要配音（口播、旁白、念台词）时：选 `category` 为 `speech` 的型号（`100x-elevenlabs-multilingual-v2`、`100x-fish-audio-s2.1-pro`、`100x-heygen-starfish`），`prompt` 就是要念的文字，不填画幅、分辨率、时长和 `music`。先用 `100x_list_voices` 按型号查音色，把 `voice_id` 填进 `speech.voice_id`；语速、音量填 `speech.speed`、`speech.volume`，ElevenLabs 另收 `stability`、`similarity_boost`、`style`、`use_speaker_boost`，不收 `volume`。用户要用某个人的原声（如原片配音员）念新台词时：型号的 variants 里有 `mode: reference` 的才能做（ElevenLabs、Fish Audio 可以，HeyGen 不行）；报价时 `mode` 填 `reference`，`references` 放一段这个人说话的音频 `100x_asset_*`（本地文件先上传，原片可先上传视频再听写定位），不填 `speech.voice_id`；先确认用户有权使用这个声音。用户要保留一段录音的情绪、语速、停顿和重音、只换成另一个声音（换声、Voice Changer）时：型号的 variants 里有 `mode: voice_change` 的才能做（ElevenLabs）；报价时 `mode` 填 `voice_change`，不填 `prompt`，`references` 第一段放要换声的原声（MP3 或 WAV），要换成某个人的声音就把这个人的一段录音放第二段，否则填 `speech.voice_id`；按原声分钟数计价。用 `100x_generate_speech` 提交，完成后 `100x_get_task` 的 `outputs` 里是音频链接，用 `media.mjs download` 保存。
 
 本地文件上传：读取 [素材操作说明](references/files.md)，使用包内脚本。不要把完整 base64 塞进对话。
 

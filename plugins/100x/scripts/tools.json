@@ -17,7 +17,7 @@
   },
   {
     "name": "100x_quote",
-    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等；variants 里有 mode reference 的音乐型号可以翻唱改编：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，或之前生成的歌曲的 asset_id），prompt 写要改成什么样。配音型号（category 为 speech）的 prompt 就是要念的文字，音色、语速填 speech（音色编号用 100x_list_voices 查）；variants 里有 mode reference 的配音型号可以用一段人声念新台词：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，如原片配音员的一段干声），不填 speech.voice_id。返回报价编号，有效 15 分钟。",
+    "description": "按所选型号、提示词与素材计算当前 100x 积分报价，不提交生成。line 仅用于带 lines 的型号；填了只走该线路。不填时 Omni、MiniMax、Seedance 按 lines 顺序找第一条可用线路（账户有自带 key 的 tenant 线路时它排第一），返回的 line、billing、fallback 标明实际线路和是否回落；其他型号走默认线路。参考素材份数以所选线路为准。提示词要求修改参考视频时须填 edit_video，否则上游会拒收。音乐型号用 music 填歌词模式、纯音乐、曲风等；variants 里有 mode reference 的音乐型号可以翻唱改编：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，或之前生成的歌曲的 asset_id），prompt 写要改成什么样。配音型号（category 为 speech）的 prompt 就是要念的文字，音色、语速填 speech（音色编号用 100x_list_voices 查）；variants 里有 mode reference 的配音型号可以用一段人声念新台词：mode 填 reference，references 放一段音频（100x_upload_asset 上传的，如原片配音员的一段干声），不填 speech.voice_id；variants 里有 mode voice_change 的配音型号可以换声（保留原声的情绪、语速、停顿和重音，只换音色）：mode 填 voice_change，不填 prompt，references 第一段放要换声的原声（MP3 或 WAV），第二段可选放要换成的声音样本，不放样本时填 speech.voice_id；按原声分钟数计价。返回报价编号，有效 15 分钟。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -28,7 +28,8 @@
         "prompt": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 12000
+          "maxLength": 12000,
+          "description": "提示词；配音型号是要念的文字。换声（mode voice_change）不填，其余必填。"
         },
         "mode": {
           "type": "string",
@@ -36,7 +37,8 @@
             "text",
             "reference",
             "first_frame",
-            "first_last_frame"
+            "first_last_frame",
+            "voice_change"
           ],
           "default": "text"
         },
@@ -182,8 +184,7 @@
         }
       },
       "required": [
-        "model",
-        "prompt"
+        "model"
       ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -343,7 +344,7 @@
   },
   {
     "name": "100x_generate_speech",
-    "description": "提交已报价的一次配音（文字转语音，或用参考音频的声音念新台词，报价填了 count 就生成 count 次）；按 max_credits 控制合计预算，必填、每份最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是音频下载链接。相同意图复用 idempotency_key，避免重复生成。",
+    "description": "提交已报价的一次配音（文字转语音、用参考音频的声音念新台词，或换声，报价填了 count 就生成 count 次）；按 max_credits 控制合计预算，必填、每份最多 10000。立即返回任务号，用 100x_get_task 查询，完成后 outputs 里是音频下载链接。相同意图复用 idempotency_key，避免重复生成。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -546,7 +547,8 @@
               "prompt": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 12000
+                "maxLength": 12000,
+                "description": "提示词；配音型号是要念的文字。换声（mode voice_change）不填，其余必填。"
               },
               "mode": {
                 "type": "string",
@@ -554,7 +556,8 @@
                   "text",
                   "reference",
                   "first_frame",
-                  "first_last_frame"
+                  "first_last_frame",
+                  "voice_change"
                 ],
                 "default": "text"
               },
@@ -700,8 +703,7 @@
               }
             },
             "required": [
-              "model",
-              "prompt"
+              "model"
             ],
             "additionalProperties": false
           },
