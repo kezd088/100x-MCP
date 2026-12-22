@@ -202,6 +202,49 @@ test('media download from current 100x endpoint cannot overwrite files', async (
   } finally { server.closeAllConnections(); server.close(); }
 });
 
+test('media download follows the signed edge link and falls back to the site when the edge fails', async () => {
+  const bytes = Buffer.alloc(300_000, 7), seen = [], speedup = 100;
+  let edge = 'ok', siteWorks = true;
+  const media = await start(async (req, res) => {
+    seen.push(['edge', req.headers['user-agent'], req.headers.authorization]);
+    if (edge === 'refuse') return void req.socket.destroy();
+    if (edge === 'part') { res.writeHead(206, { 'content-range': 'bytes 0-9/300000' }); return void res.end(bytes.subarray(0, 10)); }
+    res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': bytes.length });
+    if (edge === 'cut') { res.write(Buffer.alloc(100_000, 1)); setTimeout(() => req.socket.destroy(), 50); }
+    else if (edge === 'stall') res.write(Buffer.alloc(100_000, 1));
+    else if (edge === 'slow') for (let sent = 0; sent < bytes.length; sent += 20_000) { res.write(bytes.subarray(sent, sent + 20_000)); await new Promise(r => setTimeout(r, 100)); }
+    else res.end(bytes);
+  });
+  const site = await start((req, res) => {
+    const relay = new URL(req.url, 'http://x').searchParams.get('relay');
+    seen.push(['site', relay]);
+    if (!relay) { res.writeHead(302, { location: media.url }); res.end(); }
+    else if (siteWorks) { res.writeHead(200, { 'content-type': 'video/mp4' }); res.end(bytes); }
+    else { res.writeHead(503); res.end(); }
+  });
+  const link = site.url.replace('/mcp', '/media/100x_asset_' + 'b'.repeat(32)) + '?expires=1&signature=2';
+  const faster = '--import=data:text/javascript,' + encodeURIComponent(`const wait=setTimeout;globalThis.setTimeout=(run,ms,...rest)=>wait(run,ms/${speedup},...rest)`);
+  const download = saved => run(process.execPath, [resolve(plugin, 'scripts/media.mjs'), 'download', link, saved], { HUNDREDX_URL: site.url, HUNDREDX_TOKEN: token, NODE_OPTIONS: faster });
+  try {
+    for (edge of ['ok', 'slow', 'refuse', 'cut', 'stall', 'part']) {
+      seen.length = 0;
+      const saved = resolve(folder, 'edge-' + edge + '.mp4');
+      const result = await download(saved);
+      assert.equal(result.code, 0, edge + result.stderr);
+      assert.ok((await readFile(saved)).equals(bytes), edge);
+      assert.deepEqual(seen.map(([who]) => who), ['ok', 'slow'].includes(edge) ? ['site', 'edge'] : ['site', 'edge', 'site'], edge);
+      assert.match(seen[1][1], /^100x-plugin\/\d+\.\d+\.\d+$/);
+      assert.equal(seen[1][2], undefined, 'the access token never leaves the site');
+    }
+    edge = 'cut'; siteWorks = false;
+    const retried = resolve(folder, 'edge-retried.mp4');
+    assert.equal((await download(retried)).code, 1);
+    siteWorks = true;
+    assert.equal((await download(retried)).code, 0, 'a failed download leaves nothing behind to block the next try');
+    assert.ok((await readFile(retried)).equals(bytes));
+  } finally { for (const s of [media.server, site.server]) { s.closeAllConnections(); s.close(); } }
+});
+
 test('stdio bridge reports the host app to 100x on every forwarded tool call', async () => {
   const seen = [];
   const { server, url } = await start(async (req, res) => {

@@ -1,7 +1,5 @@
-import { readFile, stat, mkdir, open } from 'node:fs/promises';
+import { readFile, stat, mkdir, open, rm } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { ConnectionError, readConnection } from './connection.mjs';
 const [action,input,output]=process.argv.slice(2);
 try {
@@ -26,11 +24,27 @@ try {
   }else if(action==='download'){
     const url=new URL(input),target=resolve(output||'');
     if(!output||url.username||url.password||url.origin!==base.origin||!(base.pathname==='/api/mcp'?/^\/api\/mcp\/media\/100x_asset_[a-f0-9]{32}$/:/^\/media\/100x_asset_[a-f0-9]{32}$/).test(url.pathname))throw new Error('请选择当前 100x 服务返回的下载链接和输出文件。');
-    const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(120000)});
-    if(!response.ok||!response.body)throw new Error('100x 下载失败；链接过期时请重新查询任务。');
+    const { version }=JSON.parse(await readFile(new URL('../manifest.json',import.meta.url),'utf8'));
     await mkdir(dirname(target),{recursive:true});
     const file=await open(target,'wx');
-    try{await pipeline(Readable.fromWeb(response.body),file.createWriteStream());}finally{await file.close();}
+    const save=async link=>{
+      const stalled=new AbortController();let timer;
+      const progress=()=>{clearTimeout(timer);timer=setTimeout(()=>stalled.abort(),30000);};
+      try{
+        progress();
+        const response=await fetch(link,{headers:{'user-agent':'100x-plugin/'+version},signal:stalled.signal});
+        if(response.status!==200||!response.body)throw new Error('100x 下载失败；链接过期时请重新查询任务。');
+        await file.truncate(0);
+        let size=0;
+        for await(const chunk of response.body){
+          progress();
+          for(let done=0;done<chunk.length;){const {bytesWritten}=await file.write(chunk,done,chunk.length-done,size);done+=bytesWritten;size+=bytesWritten;}
+        }
+      }finally{clearTimeout(timer);}
+    };
+    const relay=new URL(url);relay.searchParams.set('relay','1');
+    let saved=false;
+    try{await save(url).catch(()=>save(relay));saved=true;}finally{await file.close();if(!saved)await rm(target,{force:true});}
     console.log(JSON.stringify({saved:target}));
   }else throw new Error('用法：media.mjs upload <文件> [秒数]，或 download <100x链接> <输出文件>。');
 }catch(error){console.error(error.code==='EEXIST'?'输出文件已存在，请选择新文件名。':error instanceof ConnectionError||error.message?.startsWith('100x')||error.message?.startsWith('请')||error.message?.startsWith('用法')?error.message:'100x 素材操作失败，请检查文件和连接。');process.exitCode=1;}

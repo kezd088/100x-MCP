@@ -1,5 +1,11 @@
 # 验证记录
 
+## 0.3.20 · 下载跟随跳转
+
+`media.mjs download` 以前用 `redirect: 'error'`，主站把海外下载转到加速节点时必定失败。现在跟随跳转，加速节点拒绝、断开、停住或只回一段时，带 `relay=1` 从主站重取整份，请求带 `100x-plugin/<版本>`。总时长 120 秒的限制改成连续 30 秒没有进度才停；失败后不留半截文件。访问令牌只用于调用 100x 接口，下载请求不带。
+
+2026-12-22 在 Mac 上跑 `node --test tests/client.test.mjs`：本机起主站和节点两个服务，正常、慢速、拒绝、断开、停住、只回一段六种情况，存下的文件都逐字节一致；两边都失败后再下一次能成功。
+
 ## 0.3.11 · 改片工具
 
 新增 5 个工具：`100x_rebuild_intake`、`100x_rebuild_products`、`100x_rebuild_quote`、`100x_rebuild_submit`、`100x_rebuild_status`。`tools.json` 照服务端（100x-SPEED 6470d21）tools/list 导出。
