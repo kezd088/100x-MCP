@@ -23,4 +23,4 @@ node scripts/media.mjs upload "C:/media/clip.mp4" 5.2
 node scripts/media.mjs download "任务返回的完整链接" "C:/media/result.png"
 ```
 
-输出文件存在时脚本拒绝覆盖。下载链接有效 1 小时，过期后重新查询任务即可。
+输出文件存在时脚本拒绝覆盖。下载链接有效 1 小时，过期后重新查询任务即可。下载走就近的加速节点，连不上时脚本自己改从主站重取，不用重跑。
