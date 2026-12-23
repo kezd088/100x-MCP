@@ -27,20 +27,22 @@ try {
     const { version }=JSON.parse(await readFile(new URL('../manifest.json',import.meta.url),'utf8'));
     await mkdir(dirname(target),{recursive:true});
     const file=await open(target,'wx');
-    const save=async link=>{
-      const stalled=new AbortController();let timer;
+    const save=async(link,fromEdge=false)=>{
+      const stalled=new AbortController();let timer,slow,size=0;
       const progress=()=>{clearTimeout(timer);timer=setTimeout(()=>stalled.abort(),30000);};
       try{
         progress();
-        const response=await fetch(link,{headers:{'user-agent':'100x-plugin/'+version},signal:stalled.signal});
+        if(fromEdge)slow=setTimeout(()=>{if(size<2e6)stalled.abort();},3000);
+        const response=await fetch(link,{redirect:'manual',headers:{'user-agent':'100x-plugin/'+version},signal:stalled.signal});
+        const edge=response.status===302&&!fromEdge&&response.headers.get('location');
+        if(edge)return await save(new URL(edge,link),true);
         if(response.status!==200||!response.body)throw new Error('100x 下载失败；链接过期时请重新查询任务。');
         await file.truncate(0);
-        let size=0;
         for await(const chunk of response.body){
           progress();
           for(let done=0;done<chunk.length;){const {bytesWritten}=await file.write(chunk,done,chunk.length-done,size);done+=bytesWritten;size+=bytesWritten;}
         }
-      }finally{clearTimeout(timer);}
+      }finally{clearTimeout(timer);clearTimeout(slow);}
     };
     const relay=new URL(url);relay.searchParams.set('relay','1');
     let saved=false;
