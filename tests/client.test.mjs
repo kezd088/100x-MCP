@@ -209,16 +209,19 @@ test('media download follows the signed edge link and falls back to the site whe
     seen.push(['edge', req.headers['user-agent'], req.headers.authorization]);
     if (edge === 'refuse') return void req.socket.destroy();
     if (edge === 'part') { res.writeHead(206, { 'content-range': 'bytes 0-9/300000' }); return void res.end(bytes.subarray(0, 10)); }
+    if (edge === 'silent') return;
     res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': bytes.length });
     if (edge === 'cut') { res.write(Buffer.alloc(100_000, 1)); setTimeout(() => req.socket.destroy(), 50); }
     else if (edge === 'stall') res.write(Buffer.alloc(100_000, 1));
     else if (edge === 'slow') for (let sent = 0; sent < bytes.length; sent += 20_000) { res.write(bytes.subarray(sent, sent + 20_000)); await new Promise(r => setTimeout(r, 100)); }
     else res.end(bytes);
   });
-  const site = await start((req, res) => {
+  const site = await start(async (req, res) => {
     const relay = new URL(req.url, 'http://x').searchParams.get('relay');
     seen.push(['site', relay]);
-    if (!relay) { res.writeHead(302, { location: media.url }); res.end(); }
+    if (!relay) await new Promise(r => setTimeout(r, 100));
+    if (edge === 'none') { res.writeHead(200, { 'content-type': 'video/mp4' }); void (async () => { for (let sent = 0; sent < bytes.length; sent += 20_000) { res.write(bytes.subarray(sent, sent + 20_000)); await new Promise(r => setTimeout(r, 20)); } res.end(); })(); }
+    else if (!relay) { res.writeHead(302, { location: media.url }); res.end(); }
     else if (siteWorks) { res.writeHead(200, { 'content-type': 'video/mp4' }); res.end(bytes); }
     else { res.writeHead(503); res.end(); }
   });
@@ -226,13 +229,14 @@ test('media download follows the signed edge link and falls back to the site whe
   const faster = '--import=data:text/javascript,' + encodeURIComponent(`const wait=setTimeout;globalThis.setTimeout=(run,ms,...rest)=>wait(run,ms/${speedup},...rest)`);
   const download = saved => run(process.execPath, [resolve(plugin, 'scripts/media.mjs'), 'download', link, saved], { HUNDREDX_URL: site.url, HUNDREDX_TOKEN: token, NODE_OPTIONS: faster });
   try {
-    for (edge of ['ok', 'slow', 'refuse', 'cut', 'stall', 'part']) {
+    for (edge of ['ok', 'slow', 'silent', 'refuse', 'cut', 'stall', 'part', 'none']) {
       seen.length = 0;
       const saved = resolve(folder, 'edge-' + edge + '.mp4');
       const result = await download(saved);
       assert.equal(result.code, 0, edge + result.stderr);
       assert.ok((await readFile(saved)).equals(bytes), edge);
-      assert.deepEqual(seen.map(([who]) => who), ['ok', 'slow'].includes(edge) ? ['site', 'edge'] : ['site', 'edge', 'site'], edge);
+      assert.deepEqual(seen.map(([who]) => who), edge === 'none' ? ['site'] : edge === 'ok' ? ['site', 'edge'] : ['site', 'edge', 'site'], edge);
+      if (edge === 'none') continue;
       assert.match(seen[1][1], /^100x-plugin\/\d+\.\d+\.\d+$/);
       assert.equal(seen[1][2], undefined, 'the access token never leaves the site');
     }
