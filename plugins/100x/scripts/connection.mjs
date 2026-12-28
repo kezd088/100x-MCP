@@ -5,7 +5,34 @@ import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 
 export class ConnectionError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
+  constructor(code, message, reason) { super(reason ? message.replace(/。?$/, '') + '（原因：' + reason + '）。' : message); this.code = code; if (reason) this.reason = reason; }
+}
+
+const REASONS = [
+  [/^(EPERM|EACCES)$/, '被系统或沙箱拦下'],
+  [/^ENOENT$/, '找不到程序或文件'],
+  [/^(ENOTFOUND|EAI_AGAIN)$/, '域名解析失败'],
+  [/^(ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|EPIPE|UND_ERR_SOCKET)$/, '网络连不上或被断开'],
+  [/^(ETIMEDOUT|TimeoutError|UND_ERR_\w*TIMEOUT)$/, '超时'],
+  [/^AbortError$/, '长时间没有进度'],
+  [/CERT|SELF_SIGNED|ISSUER|SIGNATURE|^ERR_(TLS|SSL)|^EPROTO$/, 'TLS 证书或握手没通过'],
+];
+// 只取错误码和错误类型：原始 message 可能带着请求头里的令牌或命令行，不能往外给。
+export function reasonOf(error) {
+  const chain = [];
+  for (let e = error; e && chain.length < 5; e = e.cause || e.errors?.[0]) chain.push(e);
+  const code = chain.map(e => e.code).find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,60}$/.test(value));
+  const label = code || (error?.killed ? 'ETIMEDOUT' : '') || (chain.some(e => e.message === 'unexpected redirect') ? '服务器要求跳转' : '') ||
+    (Number.isInteger(error?.code) && !(error instanceof DOMException) ? '退出码 ' + error.code : '') || (/^\w{1,60}$/.test(error?.name) ? error.name : '未知错误');
+  const hint = REASONS.find(([pattern]) => pattern.test(label))?.[1];
+  return hint ? label + '，' + hint : label;
+}
+
+// 程序根本没启动起来（错误码是字符串）和启动后失败（退出码是数字）是两回事：前者重新授权也没用。
+function blocked(tool, error) {
+  return typeof error?.code === 'string' && /^E[A-Z]+$/.test(error.code)
+    ? new ConnectionError('100X_LOCAL_BLOCKED', '本机没能启动 ' + tool + '，读写不了 100x 凭据，请求没有发出。如果是脚本在沙箱里启动了插件，请直接调用 100x 工具，或申请在沙箱外运行', reasonOf(error))
+    : null;
 }
 
 export function validateEndpoint(value) {
@@ -59,7 +86,7 @@ async function keychainProtect(value, options) {
   const payload = Buffer.from(value, 'utf8').toString('base64');
   const cipher = 'keychain:1:' + account;
   try { await runSecurity(['-i'], 'add-generic-password -a ' + account + ' -s ' + KEYCHAIN_SERVICE + ' -T /usr/bin/security -U -w ' + payload + '\n', options); }
-  catch { throw new ConnectionError('100X_SAVE_FAILED', '无法写入 macOS 钥匙串，请重试保存。'); }
+  catch (error) { throw blocked('macOS 钥匙串', error) || new ConnectionError('100X_SAVE_FAILED', '无法写入 macOS 钥匙串，请重试保存。', reasonOf(error)); }
   // security -i 的退出码不区分子命令失败，读回来比对才算真的存住了。
   const stored = await keychainUnprotect(cipher, options).catch(() => null);
   if (stored !== value) throw new ConnectionError('100X_SAVE_FAILED', 'macOS 钥匙串没有确认保存结果，请重试保存。');
@@ -71,7 +98,7 @@ async function keychainUnprotect(cipher, options) {
   if (!account) throw new ConnectionError('100X_INVALID_CONFIG', '100x 连接配置无效，请重新运行连接脚本。');
   let stdout;
   try { stdout = await runSecurity(['find-generic-password', '-a', account, '-s', KEYCHAIN_SERVICE, '-w'], null, options); }
-  catch { throw new ConnectionError('100X_CREDENTIAL_UNREADABLE', '100x 凭据无法从钥匙串读取，请在当前 macOS 用户下重新连接。'); }
+  catch (error) { throw blocked('macOS 钥匙串', error) || new ConnectionError('100X_CREDENTIAL_UNREADABLE', '100x 凭据无法从钥匙串读取，请在当前 macOS 用户下重新连接。', reasonOf(error)); }
   const text = stdout.trim();
   const value = Buffer.from(text, 'base64').toString('utf8');
   if (Buffer.from(value, 'utf8').toString('base64') !== text) throw new ConnectionError('100X_CREDENTIAL_UNREADABLE', '钥匙串中的 100x 凭据已损坏，请重新连接。');
@@ -107,12 +134,12 @@ function runPowerShell(script, input, failure) {
   return new Promise((resolve, reject) => {
     const child = execFile('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
       { windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
-        if (error) return reject(failure);
+        if (error) return reject(error);
         resolve(String(stdout).trim().split(/\r?\n/).pop().trim());
       });
     child.stdin.on('error', () => {});
     child.stdin.end(encodeCodeUnits(input));
-  });
+  }).catch(error => { throw blocked('PowerShell', error) || new ConnectionError(failure.code, failure.message, reasonOf(error)); });
 }
 
 async function dpapiUnprotect(cipher) {
@@ -137,7 +164,10 @@ export async function readConnection(env = process.env, options = {}) {
   const target = options.platform || process.platform;
   let text, record;
   try { text = await readFile(connectionPath(env, target), 'utf8'); record = JSON.parse(text); }
-  catch { throw new ConnectionError('100X_NOT_CONNECTED', '100x 尚未连接。调用 100x_connect，在网页确认授权即可。'); }
+  catch (error) {
+    if (error.code && error.code !== 'ENOENT') throw new ConnectionError('100X_LOCAL_BLOCKED', '本机读不到 100x 连接配置，请求没有发出。如果是脚本在沙箱里启动了插件，请直接调用 100x 工具，或申请在沙箱外运行', reasonOf(error));
+    throw new ConnectionError('100X_NOT_CONNECTED', '100x 尚未连接。调用 100x_connect，在网页确认授权即可。');
+  }
   const url = validateEndpoint(record.url);
   if (record.version !== 1 || record.protection !== protectionFor(target) || typeof record.token !== 'string') {
     throw new ConnectionError('100X_INVALID_CONFIG', '100x 连接配置无效，请重新运行连接脚本。');
@@ -172,7 +202,7 @@ async function lockDownWindowsFile(path) {
     windowsUserSid ||= (await execText('whoami.exe', ['/user', '/fo', 'csv', '/nh'])).match(/S-1-\d+(?:-\d+)+/g)?.pop();
     if (!windowsUserSid) throw new Error('no user sid');
     await execText('icacls.exe', [path, '/inheritance:r', '/grant:r', '*' + windowsUserSid + ':(F)', '*S-1-5-18:(F)', '/q']);
-  } catch { throw new ConnectionError('100X_SAVE_FAILED', '无法保护本机凭据文件，请重试保存。'); }
+  } catch (error) { throw new ConnectionError('100X_SAVE_FAILED', '无法保护本机凭据文件，请重试保存。', reasonOf(error)); }
 }
 
 export async function saveProtected(path, record, options = {}) {
@@ -184,7 +214,7 @@ export async function saveProtected(path, record, options = {}) {
   else {
     // 目录可能是更早建的：显式收紧，别让同机其他账户读到密文引用。
     await chmod(dirname(path), 0o700).catch(() => {});
-    try { await chmod(temp, 0o600); } catch { throw new ConnectionError('100X_SAVE_FAILED', '无法保护本机凭据文件，请重试保存。'); }
+    try { await chmod(temp, 0o600); } catch (error) { throw new ConnectionError('100X_SAVE_FAILED', '无法保护本机凭据文件，请重试保存。', reasonOf(error)); }
   }
   await rename(temp,path);
 }
@@ -216,20 +246,20 @@ export async function request(connection, payload, { timeoutMs = 120000, fetchIm
         'mcp-protocol-version': '2025-03-26', authorization: 'Bearer ' + connection.token },
       body: JSON.stringify(payload),
     });
-  } catch {
-    throw new ConnectionError('100X_CONNECTION_FAILED', '100x 请求未取得确定响应。未自动重试；生成请求请保留原报价和幂等编号，先查询任务。');
+  } catch (error) {
+    throw new ConnectionError('100X_CONNECTION_FAILED', '100x 请求未取得确定响应。未自动重试；生成请求请保留原报价和幂等编号，先查询任务。', reasonOf(error));
   }
-  if (response.status === 401 || response.status === 403) throw new ConnectionError('100X_AUTH_FAILED', '100x 令牌无效或没有访问权限，请重新连接。');
-  if (!response.ok) throw new ConnectionError('100X_SERVICE_UNAVAILABLE', '100x 服务暂不可用。未自动重新提交生成请求。');
+  if (response.status === 401 || response.status === 403) throw new ConnectionError('100X_AUTH_FAILED', '100x 令牌无效或没有访问权限，请重新连接。', 'HTTP ' + response.status);
+  if (!response.ok) throw new ConnectionError('100X_SERVICE_UNAVAILABLE', '100x 服务暂不可用。未自动重新提交生成请求。', 'HTTP ' + response.status);
   if (!response.headers.get('content-type')?.includes('application/json')) throw new ConnectionError('100X_PROTOCOL_ERROR', '100x 服务返回了不兼容的响应。');
   let result;
   try {
     const body = await response.text();
     if (body.length > 4 * 1024 * 1024) throw new Error('size');
     result = JSON.parse(body);
-  } catch { throw new ConnectionError('100X_PROTOCOL_ERROR', '100x 服务响应格式无效。'); }
-  if (result.jsonrpc !== '2.0' || result.id !== payload.id || !result.result || result.error) {
-    throw new ConnectionError('100X_PROTOCOL_ERROR', '100x 服务没有返回有效的工具回执。');
+  } catch (error) { throw new ConnectionError('100X_PROTOCOL_ERROR', '100x 服务响应格式无效。', reasonOf(error)); }
+  if (result?.jsonrpc !== '2.0' || result.id !== payload.id || !result.result || result.error) {
+    throw new ConnectionError('100X_PROTOCOL_ERROR', '100x 服务没有返回有效的工具回执。', Number.isInteger(result?.error?.code) ? 'JSON-RPC ' + result.error.code : undefined);
   }
   return result.result;
 }

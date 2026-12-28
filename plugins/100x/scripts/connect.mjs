@@ -1,5 +1,5 @@
 import { DeviceConnection, openInBrowser } from './device-auth.mjs';
-import { ConnectionError } from './connection.mjs';
+import { ConnectionError, reasonOf } from './connection.mjs';
 const connection=new DeviceConnection(process.env,{host:'Codex',open:openInBrowser});
 try {
   const state=await connection.connect();
@@ -13,4 +13,4 @@ try {
     if(['denied','expired'].includes(result.status)) throw new ConnectionError('100X_NOT_CONNECTED','本次连接未完成，请重新连接。');
   }
   throw new ConnectionError('100X_EXPIRED','连接已过期，请重试。');
-} catch(error) { console.error(error instanceof ConnectionError?error.message:'100x 连接未完成，请稍后重试。'); process.exitCode=1; }
+} catch(error) { console.error(error instanceof ConnectionError?error.message:'100x 连接未完成，请稍后重试（原因：'+reasonOf(error)+'）。'); process.exitCode=1; }
