@@ -4,10 +4,10 @@ import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { validateEndpoint, readConnection, request, saveConnection, DPAPI_SCRIPTS, encodeCodeUnits, decodeCodeUnits } from '../plugins/100x/scripts/connection.mjs';
+import { validateEndpoint, readConnection, reasonOf, request, saveConnection, DPAPI_SCRIPTS, encodeCodeUnits, decodeCodeUnits } from '../plugins/100x/scripts/connection.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const plugin = resolve(root, 'plugins/100x');
@@ -370,4 +370,62 @@ test('after a denied or expired attempt, connecting again still reuses a credent
     assert.equal((await connection.connect()).status, 'connected');
   }
   assert.deepEqual(paths, ['/api/mcp/connection', '/api/mcp/connection']);
+});
+
+const preload = resolve(folder, 'eperm.mjs');
+await writeFile(preload, `import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module';
+cp.execFile = () => { throw Object.assign(new Error('spawn EPERM Bearer ${token}'), { code: 'EPERM' }); }; syncBuiltinESMExports();
+Object.defineProperty(process, 'platform', { value: 'win32' });`);
+async function callTool(env, args = []) {
+  const child = await run(process.execPath, [...args, resolve(plugin, 'scripts/bridge.mjs')], env, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: '100x_quote', arguments: {} } }) + '\n');
+  assert.doesNotMatch(child.stdout + child.stderr, new RegExp(token));
+  return JSON.parse(child.stdout).result.structuredContent.error;
+}
+
+test('a sandbox that blocks PowerShell is named as the cause, not reported as a client or login error', async () => {
+  const config = resolve(folder, 'blocked.json');
+  await writeFile(config, JSON.stringify({ version: 1, protection: 'windows-dpapi', url: 'https://100xspeed.app/api/mcp', token: '00' }));
+  const error = await callTool({ HUNDREDX_TOKEN: '', HUNDREDX_CONFIG_PATH: config }, ['--import', pathToFileURL(preload).href]);
+  assert.equal(error.code, '100X_LOCAL_BLOCKED');
+  assert.match(error.message, /PowerShell.*EPERM/);
+  assert.match(error.cause, /^EPERM/);
+});
+
+test('an unreadable config is not reported as never connected', async () => {
+  const error = await callTool({ HUNDREDX_TOKEN: '', HUNDREDX_CONFIG_PATH: folder });
+  assert.equal(error.code, '100X_LOCAL_BLOCKED');
+  assert.match(error.cause, /EISDIR|EPERM|EACCES/);
+});
+
+test('network and HTTP failures carry their cause without the original text', async () => {
+  const { server, url } = await start((_q, r) => { r.writeHead(502); r.end(token); });
+  try { assert.equal((await callTool({ HUNDREDX_TOKEN: token, HUNDREDX_URL: url })).cause, 'HTTP 502'); } finally { server.close(); server.closeAllConnections(); }
+  const refused = await callTool({ HUNDREDX_TOKEN: token, HUNDREDX_URL: url });
+  assert.equal(refused.code, '100X_CONNECTION_FAILED');
+  assert.match(refused.cause, /^ECONNREFUSED/);
+  assert.match(reasonOf(new TypeError('fetch failed', { cause: Object.assign(new Error(token), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' }) })), /^UNABLE_TO_VERIFY_LEAF_SIGNATURE，TLS/);
+  assert.equal(reasonOf(new TypeError('Bearer ' + token)), 'TypeError');
+  assert.match(reasonOf(new DOMException('x', 'TimeoutError')), /超时/);
+});
+
+test('a rejected upload shows the HTTP status, never unexpected server text', async () => {
+  const { server, url } = await start((_q, r) => { r.writeHead(500, { 'content-type': 'application/json' }); r.end(JSON.stringify({ error: { message: 'upstream ' + token } })); });
+  const image = resolve(folder, 'up.png'); await writeFile(image, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  try {
+    const { stderr } = await run(process.execPath, [resolve(plugin, 'scripts/media.mjs'), 'upload', image], { HUNDREDX_TOKEN: token, HUNDREDX_URL: url });
+    assert.match(stderr, /上传失败（原因：HTTP 500）/);
+    assert.doesNotMatch(stderr, /upstream/);
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
+test('media download and upload say why they failed', async () => {
+  const { server, url } = await start((_q, r) => r.end());
+  await new Promise(done => { server.close(done); server.closeAllConnections(); });
+  const env = { HUNDREDX_TOKEN: token, HUNDREDX_URL: url }, media = resolve(plugin, 'scripts/media.mjs');
+  const down = await run(process.execPath, [media, 'download', new URL('/media/100x_asset_' + 'a'.repeat(32), url).href, resolve(folder, 'cause.png')], env);
+  assert.equal(down.code, 1);
+  assert.match(down.stderr, /下载失败（原因：ECONNREFUSED/);
+  const wrong = resolve(folder, 'note.txt'); await writeFile(wrong, 'x');
+  assert.match((await run(process.execPath, [media, 'upload', wrong], env)).stderr, /不支持该素材格式/);
+  assert.match((await run(process.execPath, [media, 'upload', resolve(folder, 'none.png')], env)).stderr, /上传失败（原因：ENOENT/);
 });

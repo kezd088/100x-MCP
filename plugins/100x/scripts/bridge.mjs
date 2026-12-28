@@ -1,7 +1,7 @@
 import { DeviceConnection, fitUnits, openInBrowser } from './device-auth.mjs';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { ConnectionError, readConnection, request } from './connection.mjs';
+import { ConnectionError, readConnection, reasonOf, request } from './connection.mjs';
 
 const bundled = JSON.parse(await readFile(new URL('./tools.json', import.meta.url), 'utf8'));
 const TOOL_NAME = /^100x_[a-z0-9_]{1,60}$/;
@@ -32,6 +32,12 @@ function announce(value) {
 function output(id, result) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n'); }
 function rpcError(id, code, message) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } }) + '\n'); }
 function toolResult(value, isError = false) { return { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value, ...(isError ? { isError: true } : {}) }; }
+function failure(error) {
+  if (error instanceof ConnectionError) return { code: error.code, message: error.message, ...(error.reason ? { cause: error.reason } : {}) };
+  const at = /scripts\/([\w-]+\.mjs:\d+)/.exec(String(error?.stack))?.[1];
+  const cause = reasonOf(error) + (at ? '，' + at : '');
+  return { code: '100X_CLIENT_ERROR', message: '100x 插件在本机出错（原因：' + cause + '）。', cause };
+}
 async function handle(line) {
   let message;
   try { message = JSON.parse(line); } catch { return rpcError(null, -32700, 'Invalid JSON'); }
@@ -46,7 +52,7 @@ async function handle(line) {
     }
     return output(id, {
       protocolVersion: ['2025-03-26', '2025-06-18', '2024-11-05'].includes(params?.protocolVersion) ? params.protocolVersion : '2025-03-26',
-      capabilities: { tools: { listChanged: true } }, serverInfo: { name: '100x', version: '0.3.21' },
+      capabilities: { tools: { listChanged: true } }, serverInfo: { name: '100x', version: '0.3.22' },
       instructions,
     });
   }
@@ -61,7 +67,7 @@ async function handle(line) {
     const result = await request(connection, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: params.name, arguments: params.arguments || {}, ...(clientInfo ? { _meta: { 'io.modelcontextprotocol/clientInfo': clientInfo } } : {}) } });
     output(id, result);
   } catch (error) {
-    output(id, toolResult({ error: { code: error instanceof ConnectionError ? error.code : '100X_CLIENT_ERROR', message: error instanceof ConnectionError ? error.message : '100x 客户端未能完成请求。' } }, true));
+    output(id, toolResult({ error: failure(error) }, true));
   }
 }
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { ConnectionError, connectionPath, protect, unprotect, saveProtected, saveConnection, readConnection, validateEndpoint, request } from './connection.mjs';
+import { ConnectionError, connectionPath, protect, unprotect, saveProtected, saveConnection, readConnection, reasonOf, validateEndpoint, request } from './connection.mjs';
 
 const SYSTEM_NAMES = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
 const REAUTHORIZE = new Set(['100X_NOT_CONNECTED','100X_AUTH_FAILED','100X_INVALID_TOKEN','100X_INVALID_CONFIG','100X_CREDENTIAL_UNREADABLE','100X_INVALID_URL']);
@@ -28,9 +28,9 @@ export class DeviceConnection {
     const endpoint=new URL('/api/mcp/'+path,base);
     let response;
     try { response=await this.fetch(endpoint,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(12000),headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})}); }
-    catch { throw new ConnectionError('100X_NETWORK','暂时未能连接，恢复网络后可重试。'); }
-    let value; try { value=await response.json(); } catch { throw new ConnectionError('100X_PROTOCOL_ERROR','100x 服务响应无效。'); }
-    if(!response.ok) throw new ConnectionError(value.code || (response.status===401?'100X_AUTH_FAILED':'100X_SERVICE_UNAVAILABLE'), response.status===401?'授权已失效，请重新连接。':'100x 暂不可用，请稍后重试。');
+    catch(error) { throw new ConnectionError('100X_NETWORK','暂时未能连接，恢复网络后可重试。',reasonOf(error)); }
+    let value; try { value=await response.json(); } catch(error) { throw new ConnectionError('100X_PROTOCOL_ERROR','100x 服务响应无效。','HTTP '+response.status+'，'+reasonOf(error)); }
+    if(!response.ok) throw new ConnectionError(value.code || (response.status===401?'100X_AUTH_FAILED':'100X_SERVICE_UNAVAILABLE'), response.status===401?'授权已失效，请重新连接。':'100x 暂不可用，请稍后重试。','HTTP '+response.status);
     return value;
   }
   async load() {
@@ -102,7 +102,7 @@ export class DeviceConnection {
         const code=error.code || '100X_SAVE_FAILED';
         if(['expired_token','access_denied','100X_AUTH_FAILED'].includes(code)) { this.pending=null; this.state={status:'expired',message:'授权已失效，请重新连接。'}; await this.persist(); }
         else if(code==='slow_down') this.delay=Math.min(15000,(this.delay || 3100)+3000);
-        else this.state={status:code==='100X_SAVE_FAILED'?'save_error':'offline',message:error instanceof ConnectionError?error.message:'本机保存未完成，请重试。'};
+        else this.state={status:['100X_SAVE_FAILED','100X_LOCAL_BLOCKED'].includes(code)?'save_error':'offline',message:error instanceof ConnectionError?error.message:'本机保存未完成，请重试（原因：'+reasonOf(error)+'）。'};
       } finally { if(p) this.lastPoll=Date.now(); this.schedule(); }
     })().finally(()=>this.advancing=null);
     return this.advancing;
