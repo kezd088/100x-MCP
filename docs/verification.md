@@ -1,5 +1,11 @@
 # 验证记录
 
+## 0.3.23 · 文本对话工具
+
+`tools.json` 补上服务端的 `agy_models`、`agy_chat`，客户端允许 `agy_` 开头的工具名经桥接转发；工具清单照 100x-SPEED 服务端 tools/list 导出。离线时列表里已有这两个工具，未连接时调用返回 `100X_NOT_CONNECTED`。
+
+跑 `node --check plugins/100x/scripts/bridge.mjs` 和 `node --test tests/client.test.mjs`。
+
 ## 0.3.22 · 报错带上真实原因
 
 以前本机启动不了 PowerShell、读不到连接配置、下载握手失败，分别只报「客户端未能完成请求」「尚未连接」「请检查文件和连接」。现在报错写明错误码和一句说明，`error.cause` 里也有一份；凭据程序没启动起来或配置读不到时报 `100X_LOCAL_BLOCKED`，不再让用户重新授权。原始报错全文不输出，里面可能带令牌。
