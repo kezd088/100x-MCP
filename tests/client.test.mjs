@@ -58,7 +58,8 @@ test('fresh stdio starts without credentials and exposes actionable connection s
     const skill = await readFile(resolve(plugin, 'skills/100x-creative/SKILL.md'), 'utf8');
     assert.ok(init.result.instructions.includes('100x_connection_status') && skill.includes(init.result.instructions), 'hosts without skills, like Claude Desktop, get the skill body as server instructions');
     const listed = (await call('tools/list')).result.tools;
-    assert.equal(listed.length, 22);
+    assert.equal(listed.length, 24);
+    assert.ok(listed.some(tool => tool.name === 'agy_models') && listed.some(tool => tool.name === 'agy_chat'), 'offline, the bundled list already has the agy text tools');
     assert.ok(listed.some(tool => tool.name === '100x_generate_speech') && listed.some(tool => tool.name === '100x_list_voices'), 'offline, the bundled list already has speech');
     assert.ok(listed.some(tool => tool.name === '100x_generate_music'), 'offline, the bundled list already has music');
     assert.ok(!listed.some(tool => tool.name === '100x_push_storyboard'), 'the retired storyboard push tool is gone');
@@ -67,7 +68,9 @@ test('fresh stdio starts without credentials and exposes actionable connection s
     assert.equal(listed.find(tool => tool.name === '100x_generate_video').inputSchema.required.includes('max_credits'), false, 'Omni, MiniMax and Seedance videos need no credit cap');
     const status = await call('tools/call', { name: '100x_connection_status', arguments: {} });
     assert.equal(status.result.structuredContent.error.code, '100X_NOT_CONNECTED');
+    assert.equal((await call('tools/call', { name: 'agy_models', arguments: {} })).result.structuredContent.error.code, '100X_NOT_CONNECTED');
     assert.equal((await call('tools/call', { name: 'arbitrary_request' })).error.code, -32602);
+    assert.equal((await call('tools/call', { name: 'other_tool', arguments: {} })).error.code, -32602);
     assert.equal(errorOutput, '');
   } finally { child.kill(); }
 });
